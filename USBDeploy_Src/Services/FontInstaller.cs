@@ -16,10 +16,11 @@ namespace USBDeploy.Services
             Action<string, string, string> setRowUi,
             Action<string, string, string, string, string> setResult)
         {
+            string dispName = item.GetDisplayName(L.IsEn);
             string fontSrc = Path.Combine(workDir, item.sourceDir);
             if (!Directory.Exists(fontSrc))
             {
-                setResult(item.id, item.name, "ERROR", "Không tìm thấy thư mục font", fontSrc);
+                setResult(item.id, dispName, "ERROR", L.T("fnt.no_dir"), fontSrc);
                 return;
             }
 
@@ -29,7 +30,7 @@ namespace USBDeploy.Services
 
             if (files.Count == 0)
             {
-                setResult(item.id, item.name, "ERROR", "Không có tệp font hợp lệ", fontSrc);
+                setResult(item.id, dispName, "ERROR", L.T("fnt.no_files"), fontSrc);
                 return;
             }
 
@@ -41,7 +42,7 @@ namespace USBDeploy.Services
                     idx++;
                     if (idx % 250 == 0)
                     {
-                        setRowUi(item.id, "Đang cài...", string.Format("Đang cài {0} / {1} font...", idx, files.Count));
+                        setRowUi(item.id, "INSTALLING", L.F("fnt.progress", idx, files.Count));
                     }
 
                     string fn = Path.GetFileName(srcFile);
@@ -86,11 +87,11 @@ namespace USBDeploy.Services
             NativeMethods.SendMessageTimeoutW(new IntPtr(0xffff), 0x001D, UIntPtr.Zero, null, 2, 1000, out dummy);
 
             if (failed > 0)
-                setResult(item.id, item.name, "FAILED", string.Format("Đã cài {0}, có sẵn {1}, lỗi {2} font", installed, existed, failed), fontSrc);
+                setResult(item.id, dispName, "FAILED", L.F("fnt.fail", installed, existed, failed), fontSrc);
             else if (installed == 0 && existed == files.Count)
-                setResult(item.id, item.name, "SKIPPED", string.Format("Đã có sẵn toàn bộ {0} font", files.Count), "");
+                setResult(item.id, dispName, "SKIPPED", L.F("fnt.existed", files.Count), "");
             else
-                setResult(item.id, item.name, "SUCCESS", string.Format("Đã cài {0} font mới ({1} có sẵn)", installed, existed), "");
+                setResult(item.id, dispName, "SUCCESS", L.F("fnt.ok", installed, existed), "");
         }
     }
 }

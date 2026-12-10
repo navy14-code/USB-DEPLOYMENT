@@ -15,6 +15,7 @@ namespace USBDeploy
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            L.InitLanguage(args);
 
             bool isLocalRun = args.Any(a => string.Equals(a, "--localrun", StringComparison.OrdinalIgnoreCase));
             bool isAutoLogon = args.Any(a => string.Equals(a, "--autologon", StringComparison.OrdinalIgnoreCase));
@@ -30,16 +31,16 @@ namespace USBDeploy
 
             if (!Directory.Exists(setupDir))
             {
-                MessageBox.Show("Không tìm thấy thư mục SETUP nằm cạnh usb.exe:\n" + setupDir,
-                    "USB Deployment", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(L.F("err.no_setup_dir", setupDir),
+                    L.T("app.title"), MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
             }
 
             Manifest manifest = ConfigService.LoadEmbeddedManifest();
             if (manifest == null || manifest.items == null)
             {
-                MessageBox.Show("Không đọc được danh sách cấu hình mặc định trong usb.exe.",
-                    "USB Deployment", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(L.T("err.no_manifest"),
+                    L.T("app.title"), MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
             }
 
@@ -52,6 +53,10 @@ namespace USBDeploy
                     if (!SelectionForm.Show(manifest, setupDir, false, out cfg, out act) || act == UiAction.Cancel)
                         return 0;
                     ConfigService.SaveConfig(cfg, ConfigService.ConfigPath);
+                }
+                else if (!string.IsNullOrEmpty(cfg.lang))
+                {
+                    L.SetLanguage(cfg.lang, false);
                 }
                 return ProgressForm.RunStage1AndLaunch(exeDir, setupDir, manifest, cfg);
             }

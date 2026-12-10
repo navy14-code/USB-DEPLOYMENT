@@ -13,11 +13,14 @@ namespace USBDeploy.UI
         public static int RunPrepareSysprep(string setupDir, Manifest manifest, SetupConfig cfg)
         {
             int exitCode = 0;
+            string phase = "init";
+            string errMsg = "";
+            string customStepKey = null;
 
             var form = new Form
             {
-                Text = "USB Deployment",
-                ClientSize = new Size(490, 215),
+                Text = L.T("app.title"),
+                ClientSize = new Size(540, 220),
                 StartPosition = FormStartPosition.CenterScreen,
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false,
@@ -31,20 +34,49 @@ namespace USBDeploy.UI
 
             var topBar = new Panel { Dock = DockStyle.Top, Height = 5, BackColor = Color.FromArgb(37, 99, 235) };
             var pic = new PictureBox { Size = new Size(56, 56), Location = new Point(24, 28), SizeMode = PictureBoxSizeMode.Zoom, Image = UiHelpers.MakeStatusCircleIcon("copy") };
-            var lblTitle = new Label { Text = "Đang chuẩn bị cấu hình OOBE...", Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = Color.FromArgb(15, 23, 42), Location = new Point(94, 26), Size = new Size(374, 28) };
-            var lblSub = new Label { Text = "Hệ thống sẽ tự động khởi động lại sau khi hoàn tất thiết lập.", Font = new Font("Segoe UI", 9.5f), ForeColor = Color.FromArgb(100, 116, 139), Location = new Point(95, 56), Size = new Size(374, 40) };
-            var lblStep = new Label { Text = "Đang kiểm tra tính toàn vẹn bộ cài trên USB...", Font = new Font("Segoe UI", 9f), ForeColor = Color.FromArgb(71, 85, 105), Location = new Point(24, 116), Size = new Size(442, 22) };
+            var lblTitle = new Label { Text = L.T("prg.sys_title"), Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = Color.FromArgb(15, 23, 42), Location = new Point(94, 26), Size = new Size(348, 28) };
+            var lblSub = new Label { Text = L.T("prg.sys_sub"), Font = new Font("Segoe UI", 9.5f), ForeColor = Color.FromArgb(100, 116, 139), Location = new Point(95, 56), Size = new Size(422, 42) };
+            var lblStep = new Label { Text = L.T("prg.sys_step_init"), Font = new Font("Segoe UI", 9f), ForeColor = Color.FromArgb(71, 85, 105), Location = new Point(24, 118), Size = new Size(492, 22) };
 
             var footerPanel = new Panel { Dock = DockStyle.Bottom, Height = 54, BackColor = Color.FromArgb(248, 250, 252) };
             footerPanel.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 1, BackColor = Color.FromArgb(226, 232, 240) });
-            var lblFoot = new Label { Text = "Vui lòng không rút USB...", Font = new Font("Segoe UI", 9f), ForeColor = Color.FromArgb(100, 116, 139), AutoSize = true, Location = new Point(24, 18) };
+            var lblFoot = new Label { Text = L.T("prg.sys_foot"), Font = new Font("Segoe UI", 9f), ForeColor = Color.FromArgb(100, 116, 139), AutoSize = true, Location = new Point(24, 18) };
             footerPanel.Controls.Add(lblFoot);
 
-            var btnClose = new Button { Text = "Đóng", Font = new Font("Segoe UI", 9f, FontStyle.Bold), Size = new Size(96, 32), Location = new Point(370, 11), BackColor = Color.FromArgb(220, 38, 38), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, Visible = false };
+            var btnClose = new Button { Text = L.T("prg.close"), Font = new Font("Segoe UI", 9f, FontStyle.Bold), Size = new Size(96, 32), Location = new Point(420, 11), BackColor = Color.FromArgb(220, 38, 38), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, Visible = false };
             btnClose.FlatAppearance.BorderSize = 0;
             btnClose.Click += (s, e) => form.Close();
             footerPanel.Controls.Add(btnClose);
 
+            Action syncLangBtn;
+            var langSwitcher = UiHelpers.CreateLangSwitcher(new Point(452, 18), () =>
+            {
+                form.Text = L.T("app.title");
+                btnClose.Text = L.T("prg.close");
+                if (phase == "ok")
+                {
+                    lblTitle.Text = L.T("prg.sys_ok_title");
+                    lblSub.Text = L.T("prg.sys_sub");
+                    lblStep.Text = L.T("prg.sys_ok_step");
+                    lblFoot.Text = L.T("prg.sys_ok_foot");
+                }
+                else if (phase == "err")
+                {
+                    lblTitle.Text = L.T("prg.sys_err_title");
+                    lblSub.Text = errMsg;
+                    lblStep.Text = L.T("prg.sys_err_step");
+                    lblFoot.Text = L.T("prg.sys_err_foot");
+                }
+                else
+                {
+                    lblTitle.Text = L.T("prg.sys_title");
+                    lblSub.Text = L.T("prg.sys_sub");
+                    lblStep.Text = customStepKey ?? L.T("prg.sys_step_init");
+                    lblFoot.Text = L.T("prg.sys_foot");
+                }
+            }, out syncLangBtn);
+
+            form.Controls.Add(langSwitcher);
             form.Controls.Add(lblTitle);
             form.Controls.Add(lblSub);
             form.Controls.Add(lblStep);
@@ -60,32 +92,37 @@ namespace USBDeploy.UI
                     {
                         SysprepService.PrepareAndReboot(setupDir, manifest, cfg, step =>
                         {
-                            form.BeginInvoke((Action)(() => { lblStep.Text = step; }));
+                            form.BeginInvoke((Action)(() => { customStepKey = step; lblStep.Text = step; }));
                         });
 
                         form.BeginInvoke((Action)(() =>
                         {
+                            phase = "ok";
                             topBar.BackColor = Color.FromArgb(22, 163, 74);
                             pic.Image = UiHelpers.MakeStatusCircleIcon("ok");
-                            lblTitle.Text = "Hoàn tất thiết lập! Đang khởi động lại...";
+                            lblTitle.Text = L.T("prg.sys_ok_title");
                             lblTitle.ForeColor = Color.FromArgb(21, 128, 61);
-                            lblStep.Text = "Giữ nguyên USB để tự động cài đặt sau khi khởi động lại.";
-                            lblFoot.Text = "Đang khởi động lại Windows...";
+                            lblStep.Text = L.T("prg.sys_ok_step");
+                            lblFoot.Text = L.T("prg.sys_ok_foot");
                         }));
                     }
                     catch (Exception ex)
                     {
                         exitCode = 1;
+                        try { if (File.Exists(ConfigService.ConfigPath)) File.Delete(ConfigService.ConfigPath); } catch { }
+                        try { if (File.Exists(ConfigService.BackupConfigPath)) File.Delete(ConfigService.BackupConfigPath); } catch { }
                         form.BeginInvoke((Action)(() =>
                         {
+                            phase = "err";
+                            errMsg = ex.Message;
                             form.ControlBox = true;
                             topBar.BackColor = Color.FromArgb(220, 38, 38);
                             pic.Image = UiHelpers.MakeStatusCircleIcon("err");
-                            lblTitle.Text = "Chuẩn bị OOBE thất bại";
+                            lblTitle.Text = L.T("prg.sys_err_title");
                             lblTitle.ForeColor = Color.FromArgb(185, 28, 28);
-                            lblSub.Text = ex.Message;
-                            lblStep.Text = "Quá trình Sysprep đã bị hủy để đảm bảo an toàn.";
-                            lblFoot.Text = "Vui lòng kiểm tra lại tệp nguồn trên USB.";
+                            lblSub.Text = errMsg;
+                            lblStep.Text = L.T("prg.sys_err_step");
+                            lblFoot.Text = L.T("prg.sys_err_foot");
                             btnClose.Visible = true;
                         }));
                     }
@@ -93,6 +130,7 @@ namespace USBDeploy.UI
                 bg.Start();
             };
 
+            UiHelpers.DisableMnemonics(form);
             form.ShowDialog();
             return exitCode;
         }
@@ -100,11 +138,15 @@ namespace USBDeploy.UI
         public static int RunStage1AndLaunch(string exeDir, string setupDir, Manifest manifest, SetupConfig cfg)
         {
             int exitCode = 0;
+            string phase = "init";
+            string errMsg = "";
+            string lastStepText = null;
+            int lastRemSec = 15;
 
             var form = new Form
             {
-                Text = "USB Deployment",
-                ClientSize = new Size(490, 235),
+                Text = L.T("app.title"),
+                ClientSize = new Size(540, 240),
                 StartPosition = FormStartPosition.CenterScreen,
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false,
@@ -118,13 +160,13 @@ namespace USBDeploy.UI
 
             var topBar = new Panel { Dock = DockStyle.Top, Height = 5, BackColor = Color.FromArgb(37, 99, 235) };
             var pic = new PictureBox { Size = new Size(56, 56), Location = new Point(24, 30), SizeMode = PictureBoxSizeMode.Zoom, Image = UiHelpers.MakeStatusCircleIcon("copy") };
-            var lblTitle = new Label { Text = "Đang sao chép dữ liệu...", Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = Color.FromArgb(15, 23, 42), Location = new Point(94, 28), Size = new Size(374, 28) };
-            var lblSub = new Label { Text = "Vui lòng giữ nguyên USB cho đến khi hoàn tất.", Font = new Font("Segoe UI", 9.5f), ForeColor = Color.FromArgb(100, 116, 139), Location = new Point(95, 58), Size = new Size(374, 38) };
-            var lblStep = new Label { Text = "Đang chuẩn bị sao chép vào C:\\SetupTemp...", Font = new Font("Segoe UI", 9f), ForeColor = Color.FromArgb(71, 85, 105), Location = new Point(24, 114), Size = new Size(442, 22) };
+            var lblTitle = new Label { Text = L.T("prg.s1_title"), Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = Color.FromArgb(15, 23, 42), Location = new Point(94, 28), Size = new Size(348, 28) };
+            var lblSub = new Label { Text = L.T("prg.s1_sub"), Font = new Font("Segoe UI", 9.5f), ForeColor = Color.FromArgb(100, 116, 139), Location = new Point(95, 58), Size = new Size(422, 40) };
+            var lblStep = new Label { Text = L.T("prg.s1_step_init"), Font = new Font("Segoe UI", 9f), ForeColor = Color.FromArgb(71, 85, 105), Location = new Point(24, 116), Size = new Size(492, 22) };
 
             double barRatio = 0.05;
             Color barColor = Color.FromArgb(37, 99, 235);
-            var barPanel = new Panel { Location = new Point(24, 142), Size = new Size(442, 12), BackColor = Color.FromArgb(226, 232, 240) };
+            var barPanel = new Panel { Location = new Point(24, 144), Size = new Size(492, 12), BackColor = Color.FromArgb(226, 232, 240) };
             barPanel.Paint += (s, e) =>
             {
                 int w = (int)Math.Max(0, Math.Min(barPanel.Width, Math.Round(barPanel.Width * barRatio)));
@@ -134,14 +176,43 @@ namespace USBDeploy.UI
 
             var footerPanel = new Panel { Dock = DockStyle.Bottom, Height = 54, BackColor = Color.FromArgb(248, 250, 252) };
             footerPanel.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 1, BackColor = Color.FromArgb(226, 232, 240) });
-            var lblCountdown = new Label { Text = "Đang xử lý...", Font = new Font("Segoe UI", 9f), ForeColor = Color.FromArgb(100, 116, 139), AutoSize = true, Location = new Point(24, 18) };
+            var lblCountdown = new Label { Text = L.T("prg.s1_foot_init"), Font = new Font("Segoe UI", 9f), ForeColor = Color.FromArgb(100, 116, 139), AutoSize = true, Location = new Point(24, 18) };
             footerPanel.Controls.Add(lblCountdown);
 
-            var btnClose = new Button { Text = "Đóng", Font = new Font("Segoe UI", 9f, FontStyle.Bold), Size = new Size(104, 32), Location = new Point(362, 11), BackColor = Color.FromArgb(22, 163, 74), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, Visible = false };
+            var btnClose = new Button { Text = L.T("prg.close"), Font = new Font("Segoe UI", 9f, FontStyle.Bold), Size = new Size(104, 32), Location = new Point(412, 11), BackColor = Color.FromArgb(22, 163, 74), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, Visible = false };
             btnClose.FlatAppearance.BorderSize = 0;
             btnClose.Click += (s, e) => form.Close();
             footerPanel.Controls.Add(btnClose);
 
+            Action syncLangBtn;
+            var langSwitcher = UiHelpers.CreateLangSwitcher(new Point(452, 18), () =>
+            {
+                form.Text = L.T("app.title");
+                btnClose.Text = L.T("prg.close");
+                if (phase == "ok")
+                {
+                    lblTitle.Text = L.T("prg.s1_ok_title");
+                    lblSub.Text = L.T("prg.s1_ok_sub");
+                    lblStep.Text = L.T("prg.s1_ok_step");
+                    lblCountdown.Text = L.F("prg.s1_countdown", lastRemSec);
+                }
+                else if (phase == "err")
+                {
+                    lblTitle.Text = L.T("prg.s1_err_title");
+                    lblSub.Text = errMsg;
+                    lblStep.Text = L.T("prg.s1_err_step");
+                    lblCountdown.Text = L.T("prg.s1_err_foot");
+                }
+                else
+                {
+                    lblTitle.Text = L.T("prg.s1_title");
+                    lblSub.Text = L.T("prg.s1_sub");
+                    lblStep.Text = lastStepText ?? L.T("prg.s1_step_init");
+                    lblCountdown.Text = L.T("prg.s1_foot_init");
+                }
+            }, out syncLangBtn);
+
+            form.Controls.Add(langSwitcher);
             form.Controls.Add(lblTitle);
             form.Controls.Add(lblSub);
             form.Controls.Add(lblStep);
@@ -161,8 +232,8 @@ namespace USBDeploy.UI
                 if (remMs <= 0) { countdownTimer.Stop(); form.Close(); return; }
                 barRatio = remMs / 15000.0;
                 barPanel.Invalidate();
-                int remSec = (int)Math.Ceiling(remMs / 1000.0);
-                lblCountdown.Text = string.Format("Tự động đóng sau {0} giây (hoặc ngay khi rút USB)", remSec);
+                lastRemSec = (int)Math.Ceiling(remMs / 1000.0);
+                lblCountdown.Text = L.F("prg.s1_countdown", lastRemSec);
             };
 
             form.FormClosed += (s, e) => { try { countdownTimer.Stop(); countdownTimer.Dispose(); } catch { } };
@@ -177,6 +248,7 @@ namespace USBDeploy.UI
                         {
                             form.BeginInvoke((Action)(() =>
                             {
+                                lastStepText = stepText;
                                 lblStep.Text = stepText;
                                 barRatio = pct;
                                 barPanel.Invalidate();
@@ -185,14 +257,16 @@ namespace USBDeploy.UI
 
                         form.BeginInvoke((Action)(() =>
                         {
+                            phase = "ok";
+                            lastRemSec = 15;
                             NativeMethods.MessageBeep(0x00000040);
                             form.ControlBox = true;
                             topBar.BackColor = Color.FromArgb(22, 163, 74);
                             pic.Image = UiHelpers.MakeStatusCircleIcon("ok");
-                            lblTitle.Text = "Hoàn tất sao chép! Có thể rút USB";
+                            lblTitle.Text = L.T("prg.s1_ok_title");
                             lblTitle.ForeColor = Color.FromArgb(21, 128, 61);
-                            lblSub.Text = "Vui lòng rút USB để sử dụng cho máy tiếp theo. Quá trình cài đặt đang tiếp tục chạy ngầm.";
-                            lblStep.Text = "Trạng thái: An toàn để rút USB (Safe to Unplug)";
+                            lblSub.Text = L.T("prg.s1_ok_sub");
+                            lblStep.Text = L.T("prg.s1_ok_step");
                             lblStep.ForeColor = Color.FromArgb(21, 128, 61);
                             barColor = Color.FromArgb(22, 163, 74);
                             barRatio = 1.0;
@@ -200,26 +274,30 @@ namespace USBDeploy.UI
                             btnClose.Visible = true;
                             form.AcceptButton = btnClose;
                             countdownEnd = DateTime.Now.AddSeconds(15);
-                            lblCountdown.Text = "Tự động đóng sau 15 giây (hoặc ngay khi rút USB)";
+                            lblCountdown.Text = L.F("prg.s1_countdown", 15);
                             countdownTimer.Start();
                         }));
                     }
                     catch (Exception ex)
                     {
                         exitCode = 1;
+                        try { if (File.Exists(ConfigService.ConfigPath)) File.Delete(ConfigService.ConfigPath); } catch { }
+                        try { if (File.Exists(ConfigService.BackupConfigPath)) File.Delete(ConfigService.BackupConfigPath); } catch { }
                         form.BeginInvoke((Action)(() =>
                         {
+                            phase = "err";
+                            errMsg = ex.Message;
                             form.ControlBox = true;
                             topBar.BackColor = Color.FromArgb(220, 38, 38);
                             pic.Image = UiHelpers.MakeStatusCircleIcon("err");
-                            lblTitle.Text = "Sao chép dữ liệu thất bại";
+                            lblTitle.Text = L.T("prg.s1_err_title");
                             lblTitle.ForeColor = Color.FromArgb(185, 28, 28);
-                            lblSub.Text = ex.Message;
-                            lblStep.Text = "Vui lòng kiểm tra kết nối USB hoặc dung lượng ổ đĩa.";
+                            lblSub.Text = errMsg;
+                            lblStep.Text = L.T("prg.s1_err_step");
                             barColor = Color.FromArgb(220, 38, 38);
                             barRatio = 1.0;
                             barPanel.Invalidate();
-                            lblCountdown.Text = "Không thể tiếp tục triển khai.";
+                            lblCountdown.Text = L.T("prg.s1_err_foot");
                             btnClose.BackColor = Color.FromArgb(220, 38, 38);
                             btnClose.Visible = true;
                         }));
@@ -228,6 +306,7 @@ namespace USBDeploy.UI
                 bg.Start();
             };
 
+            UiHelpers.DisableMnemonics(form);
             form.ShowDialog();
             return exitCode;
         }

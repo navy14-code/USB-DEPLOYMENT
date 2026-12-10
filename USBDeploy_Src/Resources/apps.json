@@ -1,10 +1,12 @@
 {
   "presets": {
     "all": {
-      "label": "Chọn tất cả"
+      "label": "Chọn hết phần mềm",
+      "label_en": "Select all apps"
     },
     "none": {
-      "label": "Bỏ chọn"
+      "label": "Bỏ chọn",
+      "label_en": "Clear"
     }
   },
   "items": [
@@ -68,7 +70,6 @@
     {
       "id": "CHROME",
       "name": "Google Chrome",
-      "desc": "Yêu cầu kết nối Internet",
       "group": "app",
       "phase": "main",
       "defaultChecked": false,
@@ -142,7 +143,8 @@
     },
     {
       "id": "SYSTEM_TWEAKS",
-      "name": "Off Sleep & Show This PC",
+      "name": "Tắt Sleep & Hiện This PC",
+      "name_en": "Disable Sleep & Show This PC",
       "group": "system",
       "phase": "main",
       "defaultChecked": false,
@@ -152,7 +154,7 @@
     {
       "id": "PURGE_OFFICE_OEM",
       "name": "Gỡ Office cài sẵn (OEM / Microsoft 365)",
-      "desc": "Xóa toàn bộ Office có sẵn trước khi cài mới",
+      "name_en": "Remove Pre-installed Office (OEM / Microsoft 365)",
       "group": "system",
       "phase": "end",
       "defaultChecked": false,
@@ -162,7 +164,6 @@
     {
       "id": "OFFICE2016",
       "name": "Office 2016 Pro (64-bit)",
-      "desc": "Cài ở bước cuối (có thể mất vài phút)",
       "group": "app",
       "phase": "end",
       "defaultChecked": false,

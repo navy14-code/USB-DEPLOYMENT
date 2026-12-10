@@ -16,16 +16,22 @@ namespace USBDeploy.UI
         public static int RunStage2(string workDir, string cfgPath)
         {
             try { if (File.Exists(ConfigService.LogPath)) File.Delete(ConfigService.LogPath); } catch { }
-            AppInstaller.WriteLog("Bắt đầu cài đặt từ " + workDir, "INFO");
 
             Manifest manifest = ConfigService.LoadEmbeddedManifest();
             SetupConfig cfg = ConfigService.LoadOrRestoreConfig(cfgPath, ConfigService.ConfigPath);
             if (cfg == null) cfg = ConfigService.LoadOrRestoreConfig(cfgPath, ConfigService.BackupConfigPath);
+            if (cfg != null && !string.IsNullOrEmpty(cfg.lang))
+            {
+                L.SetLanguage(cfg.lang, false);
+            }
+
+            AppInstaller.WriteLog(L.F("res.log_start", workDir), "INFO");
+
             if (cfg == null)
             {
-                AppInstaller.WriteLog("Không đọc được tệp cấu hình SetupConfig.json.", "ERROR");
-                MessageBox.Show("Không đọc được danh sách phần mềm cần cài (SetupConfig.json).",
-                    "USB Deployment", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                AppInstaller.WriteLog(L.T("res.log_noconfig"), "ERROR");
+                MessageBox.Show(L.T("err.no_config"),
+                    L.T("app.title"), MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
             }
 
@@ -38,10 +44,14 @@ namespace USBDeploy.UI
             orderedItems.AddRange(endList.Where(i => i.type != "purge_office_oem"));
 
             int finalExitCode = 0;
+            string phase = "run";
+            int lastBatchCount = orderedItems.Count;
+            int lastSucc = 0, lastSkip = 0, lastProbs = 0;
+            int closeRem = 10;
 
             var form = new Form
             {
-                Text = "USB Deployment",
+                Text = L.T("app.title"),
                 ClientSize = new Size(650, 500),
                 StartPosition = FormStartPosition.CenterScreen,
                 FormBorderStyle = FormBorderStyle.FixedDialog,
@@ -57,8 +67,8 @@ namespace USBDeploy.UI
             var topBar = new Panel { Dock = DockStyle.Top, Height = 5, BackColor = Color.FromArgb(37, 99, 235) };
             var headerPanel = new Panel { Dock = DockStyle.Top, Height = 72, BackColor = Color.White };
 
-            var lblTitle = new Label { Text = "Đang cài đặt phần mềm...", Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = Color.FromArgb(15, 23, 42), Location = new Point(18, 12), AutoSize = true };
-            var lblSub = new Label { Text = "Vui lòng không tắt máy trong quá trình cài đặt", Font = new Font("Segoe UI", 9f), ForeColor = Color.FromArgb(100, 116, 139), Location = new Point(19, 41), AutoSize = true };
+            var lblTitle = new Label { Text = L.T("res.title_run"), Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = Color.FromArgb(15, 23, 42), Location = new Point(18, 12), AutoSize = true };
+            var lblSub = new Label { Text = L.T("res.sub_run"), Font = new Font("Segoe UI", 9f), ForeColor = Color.FromArgb(100, 116, 139), Location = new Point(19, 41), AutoSize = true };
             headerPanel.Controls.Add(lblTitle);
             headerPanel.Controls.Add(lblSub);
             headerPanel.Controls.Add(new Panel { Dock = DockStyle.Bottom, Height = 1, BackColor = Color.FromArgb(226, 232, 240) });
@@ -75,87 +85,196 @@ namespace USBDeploy.UI
                 BackColor = Color.White,
                 BorderStyle = BorderStyle.FixedSingle
             };
-            lv.Columns.Add("Hạng mục", 215);
-            lv.Columns.Add("Trạng thái", 112);
-            lv.Columns.Add("Chi tiết", 285);
+            var colItem = lv.Columns.Add(L.T("res.col_item"), 215);
+            var colStatus = lv.Columns.Add(L.T("res.col_status"), 112);
+            var colDetail = lv.Columns.Add(L.T("res.col_detail"), 285);
 
             var rowMap = new Dictionary<string, ListViewItem>();
+            var itemMap = new Dictionary<string, AppItem>();
+            var statusCodeMap = new Dictionary<string, string>();
             foreach (var it in orderedItems)
             {
-                var lvi = new ListViewItem(it.name) { UseItemStyleForSubItems = false };
-                var stSub = lvi.SubItems.Add("Đang chờ");
+                var lvi = new ListViewItem(it.GetDisplayName(L.IsEn)) { UseItemStyleForSubItems = false };
+                var stSub = lvi.SubItems.Add(L.StatusLabel("PENDING"));
                 stSub.ForeColor = Color.FromArgb(100, 116, 139);
                 lvi.SubItems.Add("");
                 lv.Items.Add(lvi);
                 rowMap[it.id] = lvi;
+                itemMap[it.id] = it;
+                statusCodeMap[it.id] = "PENDING";
             }
             listPanel.Controls.Add(lv);
 
             var footerPanel = new Panel { Dock = DockStyle.Bottom, Height = 64, BackColor = Color.White };
             footerPanel.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 1, BackColor = Color.FromArgb(226, 232, 240) });
-            var lblStatus = new Label { Text = "Đang khởi tạo...", Font = new Font("Segoe UI", 9f), ForeColor = Color.FromArgb(71, 85, 105), Location = new Point(18, 23), AutoSize = true };
+            var btnPrinter = new Button
+            {
+                Text = "",
+                Image = UiHelpers.MakePrinterGlyph(Color.FromArgb(29, 78, 216), 18),
+                ImageAlign = ContentAlignment.MiddleCenter,
+                Size = new Size(38, 34),
+                Location = new Point(16, 16),
+                BackColor = Color.FromArgb(239, 246, 255),
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+                Visible = false
+            };
+            btnPrinter.FlatAppearance.BorderColor = Color.FromArgb(147, 197, 253);
+            btnPrinter.FlatAppearance.MouseOverBackColor = Color.FromArgb(219, 234, 254);
+            footerPanel.Controls.Add(btnPrinter);
+
+            var lblStatus = new Label { Text = L.T("res.foot_init"), Font = new Font("Segoe UI", 9f), ForeColor = Color.FromArgb(71, 85, 105), Location = new Point(18, 23), Size = new Size(372, 20), AutoSize = false, AutoEllipsis = true };
             footerPanel.Controls.Add(lblStatus);
 
-            var btnRetry = new Button { Text = "Thử lại mục lỗi", Font = new Font("Segoe UI", 9f, FontStyle.Bold), Size = new Size(124, 34), Location = new Point(268, 16), BackColor = Color.FromArgb(37, 99, 235), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, Visible = false };
+            var btnRetry = new Button { Text = L.T("res.btn_retry"), Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), Size = new Size(114, 34), Location = new Point(158, 16), BackColor = Color.FromArgb(37, 99, 235), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, Visible = false };
             btnRetry.FlatAppearance.BorderSize = 0;
             footerPanel.Controls.Add(btnRetry);
 
-            var btnOpenDir = new Button { Text = "Mở thư mục bộ cài", Font = new Font("Segoe UI", 9f), Size = new Size(142, 34), Location = new Point(398, 16), BackColor = Color.FromArgb(241, 245, 249), ForeColor = Color.FromArgb(30, 41, 59), FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, Visible = false };
+            var btnOpenDir = new Button { Text = L.T("res.btn_opendir"), Font = new Font("Segoe UI", 8.5f), Size = new Size(134, 34), Location = new Point(278, 16), BackColor = Color.FromArgb(241, 245, 249), ForeColor = Color.FromArgb(30, 41, 59), FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, Visible = false };
             btnOpenDir.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
             btnOpenDir.Click += (s, e) => { try { Process.Start("explorer.exe", workDir); } catch { } };
             footerPanel.Controls.Add(btnOpenDir);
 
-            var btnClose = new Button { Text = "Đóng", Font = new Font("Segoe UI", 9f, FontStyle.Bold), Size = new Size(86, 34), Location = new Point(546, 16), BackColor = Color.FromArgb(226, 232, 240), ForeColor = Color.FromArgb(30, 41, 59), FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, Visible = false };
+            var btnOpenReport = new Button { Text = L.T("res.btn_open_report"), Font = new Font("Segoe UI", 8.5f), Size = new Size(114, 34), Location = new Point(418, 16), BackColor = Color.FromArgb(241, 245, 249), ForeColor = Color.FromArgb(30, 41, 59), FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, Visible = false };
+            btnOpenReport.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            footerPanel.Controls.Add(btnOpenReport);
+
+            var btnClose = new Button { Text = L.T("res.btn_close"), Font = new Font("Segoe UI", 9f, FontStyle.Bold), Size = new Size(96, 34), Location = new Point(538, 16), BackColor = Color.FromArgb(226, 232, 240), ForeColor = Color.FromArgb(30, 41, 59), FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, Visible = false };
             btnClose.FlatAppearance.BorderSize = 0;
             btnClose.Click += (s, e) => form.Close();
             footerPanel.Controls.Add(btnClose);
+
+            var lvTip = new ToolTip { InitialDelay = 250, AutoPopDelay = 12000 };
+            lvTip.SetToolTip(btnPrinter, L.T("prt.opt_name"));
+            ListViewItem lastTipItem = null;
+            lv.MouseMove += (s, e) =>
+            {
+                var hit = lv.HitTest(e.Location);
+                if (hit.Item != lastTipItem)
+                {
+                    lastTipItem = hit.Item;
+                    if (hit.Item != null && !string.IsNullOrEmpty(hit.Item.SubItems[2].Text))
+                        lvTip.SetToolTip(lv, string.Format("{0} [{1}]\n{2}", hit.Item.Text, hit.Item.SubItems[1].Text, hit.Item.SubItems[2].Text));
+                    else
+                        lvTip.SetToolTip(lv, "");
+                }
+            };
+
+            var autoCloseTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+
+            Action syncLangBtn;
+            var langSwitcher = UiHelpers.CreateLangSwitcher(new Point(562, 20), () =>
+            {
+                form.Text = L.T("app.title");
+                colItem.Text = L.T("res.col_item");
+                colStatus.Text = L.T("res.col_status");
+                colDetail.Text = L.T("res.col_detail");
+                btnRetry.Text = L.T("res.btn_retry");
+                btnOpenDir.Text = L.T("res.btn_opendir");
+                btnOpenReport.Text = L.T("res.btn_open_report");
+                lvTip.SetToolTip(btnPrinter, L.T("prt.opt_name"));
+
+                foreach (var kv in rowMap)
+                {
+                    AppItem it;
+                    if (itemMap.TryGetValue(kv.Key, out it))
+                        kv.Value.Text = it.GetDisplayName(L.IsEn);
+                    string code;
+                    if (statusCodeMap.TryGetValue(kv.Key, out code))
+                        kv.Value.SubItems[1].Text = L.StatusLabel(code);
+                }
+
+                if (phase == "ok")
+                {
+                    lblTitle.Text = L.T("res.title_ok");
+                    lblSub.Text = L.F("res.sub_ok", lastSucc, lastSkip);
+                    btnClose.Text = autoCloseTimer.Enabled ? L.T("res.btn_close_now") : L.T("res.btn_close");
+                    lblStatus.Text = autoCloseTimer.Enabled ? L.F("res.foot_autoclose", closeRem) : ConfigService.ReportPath;
+                }
+                else if (phase == "warn")
+                {
+                    lblTitle.Text = L.T("res.title_warn");
+                    lblSub.Text = L.F("res.sub_warn", lastProbs);
+                    lblStatus.Text = L.F("res.foot_warn", lastSucc + lastSkip, lastProbs);
+                    btnClose.Text = L.T("res.btn_close");
+                }
+                else
+                {
+                    lblTitle.Text = L.T("res.title_run");
+                    lblSub.Text = L.T("res.sub_run");
+                    lblStatus.Text = L.F("res.foot_proc", lastBatchCount);
+                }
+            }, out syncLangBtn);
+            headerPanel.Controls.Add(langSwitcher);
 
             form.Controls.Add(listPanel);
             form.Controls.Add(headerPanel);
             form.Controls.Add(topBar);
             form.Controls.Add(footerPanel);
 
-            var autoCloseTimer = new System.Windows.Forms.Timer { Interval = 1000 };
-            int closeRem = 10;
             autoCloseTimer.Tick += (s, e) =>
             {
                 closeRem--;
                 if (closeRem <= 0) { autoCloseTimer.Stop(); form.Close(); return; }
-                lblStatus.Text = string.Format("Tự động đóng sau {0} giây • Báo cáo: C:\\SetupReport.txt", closeRem);
+                lblStatus.Text = L.F("res.foot_autoclose", closeRem);
             };
             form.FormClosed += (s, e) => { try { autoCloseTimer.Stop(); autoCloseTimer.Dispose(); } catch { } };
+
+            btnOpenReport.Click += (s, e) =>
+            {
+                autoCloseTimer.Stop();
+                if (phase == "ok")
+                {
+                    lblStatus.Text = ConfigService.ReportPath;
+                    btnClose.Text = L.T("res.btn_close");
+                }
+                try { Process.Start("notepad.exe", ConfigService.ReportPath); } catch { }
+            };
+
+            btnPrinter.Click += (s, e) =>
+            {
+                autoCloseTimer.Stop();
+                if (phase == "ok")
+                {
+                    lblStatus.Text = ConfigService.ReportPath;
+                    btnClose.Text = L.T("res.btn_close");
+                }
+                PrinterForm.Show(form);
+                syncLangBtn();
+            };
 
             var resultsMap = new Dictionary<string, ItemResult>();
             var orderList = orderedItems.Select(x => x.id).ToList();
 
-            Action<string, string, string> setRowUi = (id, statusLabel, detailText) =>
+            Action<string, string, string> setRowUi = (id, statusCode, detailText) =>
             {
                 if (form.IsDisposed) return;
                 form.BeginInvoke((Action)(() =>
                 {
                     if (!rowMap.ContainsKey(id)) return;
+                    statusCodeMap[id] = statusCode;
                     var lvi = rowMap[id];
-                    lvi.SubItems[1].Text = statusLabel;
+                    lvi.SubItems[1].Text = L.StatusLabel(statusCode);
                     lvi.SubItems[2].Text = detailText ?? "";
-                    switch (statusLabel)
+                    switch (statusCode)
                     {
-                        case "Đang cài...":
+                        case "INSTALLING":
                             lvi.SubItems[1].ForeColor = Color.FromArgb(37, 99, 235);
                             lvi.SubItems[1].Font = new Font("Segoe UI", 9f, FontStyle.Bold);
                             break;
-                        case "Thành công":
+                        case "SUCCESS":
                             lvi.SubItems[1].ForeColor = Color.FromArgb(21, 128, 61);
                             lvi.SubItems[1].Font = new Font("Segoe UI", 9f, FontStyle.Bold);
                             break;
-                        case "Đã có sẵn":
+                        case "SKIPPED":
                             lvi.SubItems[1].ForeColor = Color.FromArgb(3, 105, 161);
                             lvi.SubItems[1].Font = new Font("Segoe UI", 9f, FontStyle.Regular);
                             break;
-                        case "Thất bại":
+                        case "FAILED":
                             lvi.SubItems[1].ForeColor = Color.FromArgb(180, 83, 9);
                             lvi.SubItems[1].Font = new Font("Segoe UI", 9f, FontStyle.Bold);
                             break;
-                        case "Lỗi":
+                        case "ERROR":
                             lvi.SubItems[1].ForeColor = Color.FromArgb(185, 28, 28);
                             lvi.SubItems[1].Font = new Font("Segoe UI", 9f, FontStyle.Bold);
                             break;
@@ -175,26 +294,29 @@ namespace USBDeploy.UI
                 };
                 AppInstaller.WriteLog(name + ": " + detail, status);
                 if ((status == "FAILED" || status == "ERROR") && !string.IsNullOrEmpty(manual))
-                    AppInstaller.WriteLog("  -> Tệp cài tay: " + manual, "WARN");
+                    AppInstaller.WriteLog(L.F("res.log_manual", manual), "WARN");
 
-                string uiLabel = status == "SUCCESS" ? "Thành công"
-                               : (status == "SKIPPED" ? "Đã có sẵn"
-                               : (status == "FAILED" ? "Thất bại" : "Lỗi"));
                 string uiDetail = !string.IsNullOrEmpty(manual) ? detail + " | " + Path.GetFileName(manual) : detail;
-                setRowUi(id, uiLabel, uiDetail);
+                setRowUi(id, status, uiDetail);
             };
 
             Action<List<AppItem>> executeBatchAsync = batchToRun =>
             {
+                phase = "run";
+                lastBatchCount = batchToRun.Count;
                 form.ControlBox = false;
+                btnPrinter.Visible = false;
+                lblStatus.Location = new Point(18, 23);
+                lblStatus.Size = new Size(372, 20);
                 btnRetry.Visible = false;
                 btnOpenDir.Visible = false;
+                btnOpenReport.Visible = false;
                 btnClose.Visible = false;
                 topBar.BackColor = Color.FromArgb(37, 99, 235);
-                lblTitle.Text = "Đang cài đặt phần mềm...";
+                lblTitle.Text = L.T("res.title_run");
                 lblTitle.ForeColor = Color.FromArgb(15, 23, 42);
-                lblSub.Text = "Vui lòng không tắt máy trong quá trình cài đặt";
-                lblStatus.Text = string.Format("Đang xử lý {0} mục...", batchToRun.Count);
+                lblSub.Text = L.T("res.sub_run");
+                lblStatus.Text = L.F("res.foot_proc", lastBatchCount);
 
                 var bg = new Thread(() =>
                 {
@@ -223,18 +345,39 @@ namespace USBDeploy.UI
 
                         form.BeginInvoke((Action)(() =>
                         {
+                            phase = "ok";
+                            lastSucc = succ;
+                            lastSkip = skip;
+                            lastProbs = 0;
                             form.ControlBox = true;
                             topBar.BackColor = Color.FromArgb(22, 163, 74);
-                            lblTitle.Text = "Hoàn tất cài đặt";
+                            lblTitle.Text = L.T("res.title_ok");
                             lblTitle.ForeColor = Color.FromArgb(21, 128, 61);
-                            lblSub.Text = string.Format("Thành công: {0} • Đã có sẵn: {1} • Không có lỗi", succ, skip);
-                            btnClose.Text = "Đóng ngay";
+                            lblSub.Text = L.F("res.sub_ok", succ, skip);
+                            btnPrinter.Visible = true;
+                            lblStatus.Location = new Point(62, 23);
+                            lblStatus.Size = new Size(330, 20);
+                            btnOpenReport.Location = new Point(400, 16);
+                            btnOpenReport.Size = new Size(132, 34);
+                            btnOpenReport.Visible = File.Exists(ConfigService.ReportPath);
                             btnClose.BackColor = Color.FromArgb(22, 163, 74);
                             btnClose.ForeColor = Color.White;
                             btnClose.Visible = true;
-                            closeRem = 10;
-                            lblStatus.Text = "Tự động đóng sau 10 giây • Báo cáo: C:\\SetupReport.txt";
-                            autoCloseTimer.Start();
+                            if (cfg.runPrinterAfter)
+                            {
+                                btnClose.Text = L.T("res.btn_close");
+                                lblStatus.Text = L.T("res.foot_printer_wait");
+                                PrinterForm.Show(form);
+                                syncLangBtn();
+                                lblStatus.Text = ConfigService.ReportPath;
+                            }
+                            else
+                            {
+                                btnClose.Text = L.T("res.btn_close_now");
+                                closeRem = 10;
+                                lblStatus.Text = L.F("res.foot_autoclose", closeRem);
+                                autoCloseTimer.Start();
+                            }
                         }));
                     }
                     else
@@ -242,15 +385,25 @@ namespace USBDeploy.UI
                         finalExitCode = 1;
                         form.BeginInvoke((Action)(() =>
                         {
+                            phase = "warn";
+                            lastSucc = succ;
+                            lastSkip = skip;
+                            lastProbs = probs;
                             form.ControlBox = true;
                             topBar.BackColor = Color.FromArgb(217, 119, 6);
-                            lblTitle.Text = "Cài đặt hoàn tất (có mục chưa đạt)";
+                            lblTitle.Text = L.T("res.title_warn");
                             lblTitle.ForeColor = Color.FromArgb(180, 83, 9);
-                            lblSub.Text = string.Format("Có {0} mục thất bại/lỗi. Đã giữ lại C:\\SetupTemp để cài lại.", probs);
-                            lblStatus.Text = string.Format("Thành công: {0} • Thất bại/Lỗi: {1}", succ + skip, probs);
+                            lblSub.Text = L.F("res.sub_warn", probs);
+                            btnPrinter.Visible = true;
+                            lblStatus.Location = new Point(62, 23);
+                            lblStatus.Size = new Size(92, 20);
+                            lblStatus.Text = L.F("res.foot_warn", succ + skip, probs);
                             btnRetry.Visible = true;
                             btnOpenDir.Visible = true;
-                            btnClose.Text = "Đóng";
+                            btnOpenReport.Location = new Point(418, 16);
+                            btnOpenReport.Size = new Size(114, 34);
+                            btnOpenReport.Visible = File.Exists(ConfigService.ReportPath);
+                            btnClose.Text = L.T("res.btn_close");
                             btnClose.BackColor = Color.FromArgb(226, 232, 240);
                             btnClose.ForeColor = Color.FromArgb(30, 41, 59);
                             btnClose.Visible = true;
@@ -266,26 +419,89 @@ namespace USBDeploy.UI
                     (resultsMap[id].Status == "FAILED" || resultsMap[id].Status == "ERROR")).ToList();
                 if (failedIds.Count > 0)
                 {
-                    AppInstaller.WriteLog("Người dùng chọn thử lại " + failedIds.Count + " mục lỗi...", "INFO");
+                    AppInstaller.WriteLog(L.F("res.log_retry", failedIds.Count), "INFO");
                     executeBatchAsync(orderedItems.Where(i => failedIds.Contains(i.id)).ToList());
                 }
             };
 
             form.Shown += (s, e) => executeBatchAsync(orderedItems);
+            UiHelpers.DisableMnemonics(form);
             form.ShowDialog();
 
-            if (finalExitCode == 0 && File.Exists(ConfigService.ReportPath) && File.Exists(ConfigService.LogPath))
+            bool shouldCleanAll = (finalExitCode == 0);
+            if (!shouldCleanAll && Directory.Exists(ConfigService.TempDir))
             {
-                Process.Start(new ProcessStartInfo
+                int errCnt = resultsMap.Values.Count(r => r.Status == "FAILED" || r.Status == "ERROR");
+                if (errCnt > 0)
                 {
-                    FileName = "cmd.exe",
-                    Arguments = "/c \"timeout /t 2 /nobreak >nul & rmdir /s /q C:\\SetupTemp\"",
-                    WorkingDirectory = @"C:\",
-                    CreateNoWindow = true,
-                    UseShellExecute = false
-                });
+                    var ans = MessageBox.Show(
+                        L.F("res.confirm_clean_msg", errCnt),
+                        L.T("res.confirm_clean_title"),
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Question,
+                        MessageBoxDefaultButton.Button1);
+                    if (ans == DialogResult.Yes) shouldCleanAll = true;
+                }
+            }
+
+            if (shouldCleanAll)
+            {
+                CleanupDriveCArtifacts();
             }
             return finalExitCode;
+        }
+
+        public static void CleanupDriveCArtifacts()
+        {
+            try { Directory.SetCurrentDirectory(@"C:\"); } catch { }
+
+            var rootFiles = new[]
+            {
+                ConfigService.ConfigPath,
+                ConfigService.BackupConfigPath,
+                @"C:\Windows\System32\Sysprep\unattend.xml"
+            };
+
+            foreach (string f in rootFiles)
+            {
+                try { if (File.Exists(f)) { File.SetAttributes(f, FileAttributes.Normal); File.Delete(f); } } catch { }
+            }
+
+            // Immediately remove unlocked installer folders/files inside C:\SetupTemp before self-deleting usb.exe
+            if (Directory.Exists(ConfigService.TempDir))
+            {
+                try
+                {
+                    foreach (string dir in Directory.GetDirectories(ConfigService.TempDir))
+                    {
+                        try { Directory.Delete(dir, true); } catch { }
+                    }
+                    foreach (string f in Directory.GetFiles(ConfigService.TempDir))
+                    {
+                        if (string.Equals(Path.GetFileName(f), "usb.exe", StringComparison.OrdinalIgnoreCase)) continue;
+                        try { File.SetAttributes(f, FileAttributes.Normal); File.Delete(f); } catch { }
+                    }
+                }
+                catch { }
+            }
+
+            // Spawn detached cmd retry loop using ping (never timeout.exe, which aborts when stdin is null)
+            string cmdArgs =
+                "/c \"for /L %i in (1,1,15) do (" +
+                "ping -n 2 127.0.0.1 >nul & " +
+                "attrib -r -s -h \"C:\\SetupTemp\\*.*\" /s /d >nul 2>&1 & " +
+                "rmdir /s /q \"C:\\SetupTemp\" >nul 2>&1 & " +
+                "del /f /q \"C:\\SetupConfig.json\" \"C:\\Windows\\Setup\\SetupConfig.json\" \"C:\\Windows\\System32\\Sysprep\\unattend.xml\" >nul 2>&1 & " +
+                "if not exist \"C:\\SetupTemp\" exit)\"";
+
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "cmd.exe",
+                Arguments = cmdArgs,
+                WorkingDirectory = @"C:\",
+                CreateNoWindow = true,
+                UseShellExecute = false
+            });
         }
     }
 }

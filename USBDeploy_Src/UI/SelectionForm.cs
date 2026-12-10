@@ -18,6 +18,7 @@ namespace USBDeploy.UI
             public Panel Row;
             public Panel Strip;
             public CheckBox CheckBox;
+            public Label DescLabel;
             public ComboBox ComboBox;
         }
 
@@ -30,44 +31,35 @@ namespace USBDeploy.UI
 
             var form = new Form
             {
-                Text = "USB Deployment",
-                ClientSize = new Size(580, 665),
+                Text = L.T("app.title"),
+                ClientSize = new Size(620, 665),
                 StartPosition = FormStartPosition.CenterScreen,
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false,
                 MinimizeBox = true,
-                TopMost = true,
+                TopMost = false,
                 Font = new Font("Segoe UI", 9.5f),
                 BackColor = Color.FromArgb(241, 245, 249),
                 Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application
             };
+            form.Shown += (s, e) => { try { form.Activate(); } catch { } };
 
             var accentStrip = new Panel { Dock = DockStyle.Top, Height = 4, BackColor = Color.FromArgb(37, 99, 235) };
-            var headerPanel = new Panel { Dock = DockStyle.Top, Height = 72, BackColor = Color.White };
+            var headerPanel = new Panel { Dock = DockStyle.Top, Height = 56, BackColor = Color.White };
 
             var titleLabel = new Label
             {
-                Text = "Cài đặt phần mềm",
+                Text = L.T("sel.title"),
                 Font = new Font("Segoe UI", 13f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(15, 23, 42),
                 AutoSize = true,
-                Location = new Point(18, 13)
+                Location = new Point(18, 15)
             };
             headerPanel.Controls.Add(titleLabel);
-
-            var subTitleLabel = new Label
-            {
-                Text = "Chọn phần mềm & tùy chọn triển khai",
-                Font = new Font("Segoe UI", 9f),
-                ForeColor = Color.FromArgb(100, 116, 139),
-                AutoSize = true,
-                Location = new Point(19, 41)
-            };
-            headerPanel.Controls.Add(subTitleLabel);
             headerPanel.Controls.Add(new Panel { Dock = DockStyle.Bottom, Height = 1, BackColor = Color.FromArgb(226, 232, 240) });
 
             var searchPanel = new Panel { Dock = DockStyle.Top, Height = 46, BackColor = Color.FromArgb(248, 250, 252) };
-            var searchWrap = new Panel { Size = new Size(544, 30), Location = new Point(16, 8), BackColor = Color.White };
+            var searchWrap = new Panel { Size = new Size(356, 30), Location = new Point(16, 8), BackColor = Color.White };
             searchWrap.Paint += (s, e) =>
             {
                 using (var pen = new Pen(Color.FromArgb(203, 213, 225), 1))
@@ -92,19 +84,19 @@ namespace USBDeploy.UI
                 BorderStyle = BorderStyle.None,
                 Font = new Font("Segoe UI", 9.5f),
                 Location = new Point(32, 6),
-                Size = new Size(476, 20),
+                Size = new Size(288, 20),
                 BackColor = Color.White,
                 ForeColor = Color.FromArgb(15, 23, 42)
             };
             searchIcon.Click += (s, e) => searchBox.Focus();
-            searchBox.HandleCreated += (s, e) => NativeMethods.SendMessageW(searchBox.Handle, 0x1501, (IntPtr)1, "Tìm kiếm phần mềm...");
+            searchBox.HandleCreated += (s, e) => NativeMethods.SendMessageW(searchBox.Handle, 0x1501, (IntPtr)1, L.T("sel.search_placeholder"));
 
             var btnSearchClear = new Button
             {
                 Text = "✕",
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
                 Size = new Size(28, 24),
-                Location = new Point(512, 3),
+                Location = new Point(324, 3),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.White,
                 ForeColor = Color.FromArgb(100, 116, 139),
@@ -137,20 +129,37 @@ namespace USBDeploy.UI
 
             var statusLabel = new Label
             {
-                AutoSize = true,
+                AutoSize = false,
+                AutoEllipsis = true,
+                Size = new Size(270, 20),
                 Font = new Font("Segoe UI", 9f),
-                Location = new Point(16, 23),
+                Location = new Point(64, 23),
                 ForeColor = Color.FromArgb(71, 85, 105)
             };
             bottomPanel.Controls.Add(statusLabel);
 
             UiAction chosenAction = UiAction.Cancel;
+            var btnPrinter = new Button
+            {
+                Text = "",
+                Image = UiHelpers.MakePrinterGlyph(Color.FromArgb(29, 78, 216), 18),
+                ImageAlign = ContentAlignment.MiddleCenter,
+                Size = new Size(38, 36),
+                Location = new Point(16, 15),
+                BackColor = Color.FromArgb(239, 246, 255),
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand
+            };
+            btnPrinter.FlatAppearance.BorderColor = Color.FromArgb(147, 197, 253);
+            btnPrinter.FlatAppearance.MouseOverBackColor = Color.FromArgb(219, 234, 254);
+            bottomPanel.Controls.Add(btnPrinter);
+
             var btnStart = new Button
             {
-                Text = "Bắt đầu cài",
+                Text = L.T("sel.btn_start"),
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                Size = new Size(124, 36),
-                Location = new Point(344, 15),
+                Size = new Size(122, 36),
+                Location = new Point(386, 15),
                 BackColor = Color.FromArgb(22, 163, 74),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
@@ -158,15 +167,14 @@ namespace USBDeploy.UI
             };
             btnStart.FlatAppearance.BorderSize = 0;
             btnStart.FlatAppearance.MouseOverBackColor = Color.FromArgb(21, 128, 61);
-            btnStart.Click += (s, e) => { chosenAction = UiAction.InstallDirect; form.DialogResult = DialogResult.OK; form.Close(); };
             bottomPanel.Controls.Add(btnStart);
 
             var btnCancel = new Button
             {
-                Text = "Hủy",
+                Text = L.T("sel.btn_cancel"),
                 Font = new Font("Segoe UI", 9.5f),
-                Size = new Size(86, 36),
-                Location = new Point(476, 15),
+                Size = new Size(88, 36),
+                Location = new Point(516, 15),
                 BackColor = Color.FromArgb(226, 232, 240),
                 ForeColor = Color.FromArgb(51, 65, 85),
                 FlatStyle = FlatStyle.Flat,
@@ -180,19 +188,46 @@ namespace USBDeploy.UI
             form.AcceptButton = btnStart;
             form.CancelButton = btnCancel;
 
+            searchBox.Enter += (s, e) => { form.AcceptButton = null; };
+            searchBox.Leave += (s, e) => { form.AcceptButton = btnStart; };
+            searchBox.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == Keys.Enter)
+                {
+                    e.SuppressKeyPress = true;
+                    contentPanel.Focus();
+                }
+            };
+
             var bindings = new List<RowBinding>();
+
+            btnStart.Click += (s, e) =>
+            {
+                bool sysprepOn = bindings.Any(b => b.Item.id == "RUN_SYSPREP" && b.CheckBox.Checked);
+                if (sysprepOn)
+                {
+                    var confirm = MessageBox.Show(form, L.T("sel.sysprep_confirm_msg"), L.T("sel.sysprep_confirm_title"),
+                        MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                    if (confirm != DialogResult.Yes) return;
+                }
+                chosenAction = UiAction.InstallDirect;
+                form.DialogResult = DialogResult.OK;
+                form.Close();
+            };
 
             Action updateSummary = () =>
             {
                 int appCnt = 0, sysCnt = 0;
+                bool sysprepChecked = false;
                 foreach (var b in bindings)
                 {
                     bool chk = b.CheckBox.Checked;
                     if (chk)
                     {
                         if (b.Item.group == "app") appCnt++; else sysCnt++;
+                        if (b.Item.id == "RUN_SYSPREP") sysprepChecked = true;
                         b.Row.BackColor = Color.White;
-                        b.Strip.BackColor = Color.FromArgb(37, 99, 235);
+                        b.Strip.BackColor = b.Item.id == "RUN_SYSPREP" ? Color.FromArgb(217, 119, 6) : Color.FromArgb(37, 99, 235);
                         b.CheckBox.ForeColor = Color.FromArgb(15, 23, 42);
                     }
                     else
@@ -207,16 +242,31 @@ namespace USBDeploy.UI
 
                 bool hasAny = (appCnt > 0 || sysCnt > 0);
                 btnStart.Enabled = hasAny;
-                btnStart.BackColor = hasAny ? Color.FromArgb(22, 163, 74) : Color.FromArgb(148, 163, 184);
+                if (sysprepChecked)
+                {
+                    btnStart.Text = L.T("sel.btn_sysprep");
+                    btnStart.Size = new Size(166, 36);
+                    btnStart.Location = new Point(342, 15);
+                    btnStart.BackColor = Color.FromArgb(217, 119, 6);
+                    btnStart.FlatAppearance.MouseOverBackColor = Color.FromArgb(180, 83, 9);
+                }
+                else
+                {
+                    btnStart.Text = L.T("sel.btn_start");
+                    btnStart.Size = new Size(122, 36);
+                    btnStart.Location = new Point(386, 15);
+                    btnStart.BackColor = hasAny ? Color.FromArgb(22, 163, 74) : Color.FromArgb(148, 163, 184);
+                    btnStart.FlatAppearance.MouseOverBackColor = Color.FromArgb(21, 128, 61);
+                }
 
                 if (!hasAny)
                 {
-                    statusLabel.Text = "Vui lòng chọn ít nhất 1 mục";
+                    statusLabel.Text = L.T("sel.none_selected");
                     statusLabel.ForeColor = Color.FromArgb(217, 119, 6);
                 }
                 else
                 {
-                    statusLabel.Text = string.Format("Đã chọn: {0} phần mềm • {1} tùy chọn", appCnt, sysCnt);
+                    statusLabel.Text = L.F("sel.summary", appCnt, sysCnt);
                     statusLabel.ForeColor = Color.FromArgb(71, 85, 105);
                 }
             };
@@ -239,12 +289,14 @@ namespace USBDeploy.UI
             {
                 foreach (var item in items)
                 {
-                    bool hasDesc = !string.IsNullOrWhiteSpace(item.desc);
+                    string dispName = item.GetDisplayName(L.IsEn);
+                    string dispDesc = item.GetDisplayDesc(L.IsEn);
+                    bool hasDesc = !string.IsNullOrWhiteSpace(dispDesc);
                     int h = hasDesc ? 44 : 34;
 
                     var row = new Panel
                     {
-                        Size = new Size(522, h),
+                        Size = new Size(562, h),
                         Margin = new Padding(0, 0, 0, 5),
                         BackColor = Color.White,
                         Cursor = Cursors.Hand
@@ -265,7 +317,7 @@ namespace USBDeploy.UI
 
                     var cb = new CheckBox
                     {
-                        Text = item.name,
+                        Text = dispName,
                         Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                         ForeColor = Color.FromArgb(15, 23, 42),
                         Checked = item.defaultChecked,
@@ -281,7 +333,7 @@ namespace USBDeploy.UI
                     {
                         descLbl = new Label
                         {
-                            Text = item.desc,
+                            Text = dispDesc,
                             Font = new Font("Segoe UI", 8.5f),
                             ForeColor = item.isDynamic ? Color.FromArgb(37, 99, 235) : Color.FromArgb(100, 116, 139),
                             AutoSize = true,
@@ -299,7 +351,7 @@ namespace USBDeploy.UI
                             DropDownStyle = ComboBoxStyle.DropDownList,
                             Font = new Font("Segoe UI", 9f),
                             Size = new Size(172, 24),
-                            Location = new Point(338, hasDesc ? 9 : 5),
+                            Location = new Point(378, hasDesc ? 9 : 5),
                             Enabled = cb.Checked
                         };
                         foreach (var v in item.variants) combo.Items.Add(v.label);
@@ -330,7 +382,7 @@ namespace USBDeploy.UI
                     pic.Click += toggle;
                     if (descLbl != null) descLbl.Click += toggle;
 
-                    bindings.Add(new RowBinding { Item = item, Row = row, Strip = strip, CheckBox = cb, ComboBox = combo });
+                    bindings.Add(new RowBinding { Item = item, Row = row, Strip = strip, CheckBox = cb, DescLabel = descLbl, ComboBox = combo });
                     contentPanel.Controls.Add(row);
                 }
             };
@@ -338,15 +390,15 @@ namespace USBDeploy.UI
             form.SuspendLayout();
             contentPanel.SuspendLayout();
 
-            var appHeader = addHeader("PHẦN MỀM", 2);
+            var appHeader = addHeader(L.T("sel.hdr_apps"), 2);
             addRows(allItems.Where(i => i.group == "app"));
 
-            var sysHeader = addHeader("TÙY CHỌN HỆ THỐNG", 8);
+            var sysHeader = addHeader(L.T("sel.hdr_sys"), 8);
             addRows(allItems.Where(i => i.group == "system"));
 
             var emptyLabel = new Label
             {
-                Text = "Không tìm thấy mục nào phù hợp.",
+                Text = L.T("sel.empty"),
                 AutoSize = true,
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Italic),
                 ForeColor = Color.FromArgb(100, 116, 139),
@@ -364,8 +416,8 @@ namespace USBDeploy.UI
                 contentPanel.SuspendLayout();
                 foreach (var b in bindings)
                 {
-                    bool match = string.IsNullOrEmpty(q) ||
-                                 UiHelpers.NormalizeSearch(b.Item.name + " " + (b.Item.desc ?? "")).Contains(q);
+                    string hay = (b.Item.name ?? "") + " " + (b.Item.name_en ?? "") + " " + (b.Item.desc ?? "") + " " + (b.Item.desc_en ?? "");
+                    bool match = string.IsNullOrEmpty(q) || UiHelpers.NormalizeSearch(hay).Contains(q);
                     b.Row.Visible = match;
                     if (match)
                     {
@@ -398,10 +450,10 @@ namespace USBDeploy.UI
                 contentPanel.SuspendLayout();
                 contentPanel.Controls.Clear();
 
-                appHeader = addHeader("PHẦN MỀM", 2);
+                appHeader = addHeader(L.T("sel.hdr_apps"), 2);
                 addRows(allItems.Where(i => i.group == "app"));
 
-                sysHeader = addHeader("TÙY CHỌN HỆ THỐNG", 8);
+                sysHeader = addHeader(L.T("sel.hdr_sys"), 8);
                 addRows(allItems.Where(i => i.group == "system"));
 
                 contentPanel.Controls.Add(emptyLabel);
@@ -465,15 +517,17 @@ namespace USBDeploy.UI
                 try { if (watcher != null) { watcher.EnableRaisingEvents = false; watcher.Dispose(); } } catch { }
             };
 
-            string allLbl = (manifest.presets != null && manifest.presets.ContainsKey("all")) ? manifest.presets["all"].label : "Chọn tất cả";
-            string noneLbl = (manifest.presets != null && manifest.presets.ContainsKey("none")) ? manifest.presets["none"].label : "Bỏ chọn";
+            Func<string> getAllLbl = () => (manifest.presets != null && manifest.presets.ContainsKey("all"))
+                ? manifest.presets["all"].GetLabel(L.IsEn, L.T("sel.btn_all")) : L.T("sel.btn_all");
+            Func<string> getNoneLbl = () => (manifest.presets != null && manifest.presets.ContainsKey("none"))
+                ? manifest.presets["none"].GetLabel(L.IsEn, L.T("sel.btn_clear")) : L.T("sel.btn_clear");
 
             var btnAll = new Button
             {
-                Text = allLbl,
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                Size = new Size(102, 30),
-                Location = new Point(372, 20),
+                Text = getAllLbl(),
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                Size = new Size(144, 30),
+                Location = new Point(380, 8),
                 BackColor = Color.FromArgb(239, 246, 255),
                 ForeColor = Color.FromArgb(29, 78, 216),
                 FlatStyle = FlatStyle.Flat,
@@ -487,15 +541,19 @@ namespace USBDeploy.UI
                     if (b.Row.Visible && b.Item.group == "app") b.CheckBox.Checked = true;
                 updateSummary();
             };
-            headerPanel.Controls.Add(btnAll);
+            searchPanel.Controls.Add(btnAll);
+
+            var tipAll = new ToolTip();
+            tipAll.SetToolTip(btnAll, L.T("sel.tip_all"));
+            tipAll.SetToolTip(btnPrinter, L.T("prt.opt_name"));
 
             var btnClear = new Button
             {
-                Text = noneLbl,
-                Font = new Font("Segoe UI", 9f),
-                Size = new Size(80, 30),
-                Location = new Point(482, 20),
-                BackColor = Color.FromArgb(248, 250, 252),
+                Text = getNoneLbl(),
+                Font = new Font("Segoe UI", 8.5f),
+                Size = new Size(74, 30),
+                Location = new Point(530, 8),
+                BackColor = Color.White,
                 ForeColor = Color.FromArgb(71, 85, 105),
                 FlatStyle = FlatStyle.Flat,
                 Cursor = Cursors.Hand
@@ -508,7 +566,40 @@ namespace USBDeploy.UI
                     if (b.Row.Visible) b.CheckBox.Checked = false;
                 updateSummary();
             };
-            headerPanel.Controls.Add(btnClear);
+            searchPanel.Controls.Add(btnClear);
+
+            Action applyUiLang = () =>
+            {
+                form.Text = L.T("app.title");
+                titleLabel.Text = L.T("sel.title");
+                if (searchBox.IsHandleCreated)
+                    NativeMethods.SendMessageW(searchBox.Handle, 0x1501, (IntPtr)1, L.T("sel.search_placeholder"));
+                btnAll.Text = getAllLbl();
+                tipAll.SetToolTip(btnAll, L.T("sel.tip_all"));
+                tipAll.SetToolTip(btnPrinter, L.T("prt.opt_name"));
+                btnClear.Text = getNoneLbl();
+                appHeader.Text = L.T("sel.hdr_apps");
+                sysHeader.Text = L.T("sel.hdr_sys");
+                emptyLabel.Text = L.T("sel.empty");
+                btnCancel.Text = L.T("sel.btn_cancel");
+                foreach (var b in bindings)
+                {
+                    b.CheckBox.Text = b.Item.GetDisplayName(L.IsEn);
+                    if (b.DescLabel != null) b.DescLabel.Text = b.Item.GetDisplayDesc(L.IsEn);
+                }
+                updateSummary();
+            };
+
+            Action syncLangBtn;
+            var langSwitcher = UiHelpers.CreateLangSwitcher(new Point(534, 13), applyUiLang, out syncLangBtn);
+            headerPanel.Controls.Add(langSwitcher);
+
+            btnPrinter.Click += (s, e) =>
+            {
+                PrinterForm.Show(form);
+                syncLangBtn();
+                applyUiLang();
+            };
 
             form.Controls.Add(contentPanel);
             form.Controls.Add(searchPanel);
@@ -520,6 +611,7 @@ namespace USBDeploy.UI
             form.ResumeLayout(false);
 
             updateSummary();
+            UiHelpers.DisableMnemonics(form);
 
             if (form.ShowDialog() != DialogResult.OK || chosenAction == UiAction.Cancel)
                 return false;
@@ -527,6 +619,7 @@ namespace USBDeploy.UI
             var selected = new List<string>();
             var variants = new Dictionary<string, string>();
             var custom = new List<AppItem>();
+            bool runPrinterAfter = false;
 
             foreach (var b in bindings)
             {
@@ -534,6 +627,11 @@ namespace USBDeploy.UI
                 if (b.Item.id == "RUN_SYSPREP")
                 {
                     chosenAction = UiAction.PrepareSysprep;
+                    continue;
+                }
+                if (b.Item.id == "RUN_PRINTER")
+                {
+                    runPrinterAfter = true;
                     continue;
                 }
                 selected.Add(b.Item.id);
@@ -549,6 +647,8 @@ namespace USBDeploy.UI
             resultConfig = new SetupConfig
             {
                 createdAt = DateTime.Now.ToString("o"),
+                lang = L.Current,
+                runPrinterAfter = runPrinterAfter,
                 selected = selected,
                 variants = variants,
                 customItems = custom

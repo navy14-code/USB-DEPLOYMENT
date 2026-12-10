@@ -18,7 +18,7 @@ namespace USBDeploy.Services
                 Directory.CreateDirectory(dstSub);
                 int rc = ConfigService.RunCommandCapture("robocopy.exe",
                     string.Format("\"{0}\" \"{1}\" /E /R:2 /W:1 /NJH /NJS /NDL /NFL", fullSrc, dstSub));
-                if (rc >= 8) throw new Exception("Robocopy lỗi (ExitCode=" + rc + ") khi sao chép: " + fullSrc);
+                if (rc >= 8) throw new Exception(L.F("copy.robocopy_err", rc, fullSrc));
                 return;
             }
 
@@ -48,50 +48,58 @@ namespace USBDeploy.Services
                 try { Directory.Delete(ConfigService.TempDir, true); } catch { }
             }
             Directory.CreateDirectory(ConfigService.TempDir);
-
-            string selfExe = Process.GetCurrentProcess().MainModule.FileName;
-            string dstExe = Path.Combine(ConfigService.TempDir, "usb.exe");
-            File.Copy(selfExe, dstExe, true);
-            ConfigService.SaveConfig(cfg, Path.Combine(ConfigService.TempDir, "SetupConfig.json"));
-
-            var allItems = ConfigService.MergeAllItems(manifest, cfg);
-            var chosenItems = allItems.Where(i => cfg.selected.Contains(i.id)).ToList();
-            int total = Math.Max(1, chosenItems.Count);
-            int done = 0;
-
-            foreach (var item in chosenItems)
+            try
             {
-                onProgress("Đang sao chép: " + item.name, 0.08 + (0.78 * done / total));
-                if (item.copy != null)
+                string selfExe = Process.GetCurrentProcess().MainModule.FileName;
+                string dstExe = Path.Combine(ConfigService.TempDir, "usb.exe");
+                File.Copy(selfExe, dstExe, true);
+                ConfigService.SaveConfig(cfg, Path.Combine(ConfigService.TempDir, "SetupConfig.json"));
+
+                var allItems = ConfigService.MergeAllItems(manifest, cfg);
+                var chosenItems = allItems.Where(i => cfg.selected.Contains(i.id)).ToList();
+                int total = Math.Max(1, chosenItems.Count);
+                int done = 0;
+
+                foreach (var item in chosenItems)
                 {
-                    foreach (string c in item.copy) CopyRelative(setupDir, ConfigService.TempDir, c);
+                    onProgress(L.F("copy.step_item", item.GetDisplayName(L.IsEn)), 0.08 + (0.78 * done / total));
+                    if (item.copy != null)
+                    {
+                        foreach (string c in item.copy) CopyRelative(setupDir, ConfigService.TempDir, c);
+                    }
+                    if (cfg.variants != null && cfg.variants.ContainsKey(item.id) && !string.IsNullOrEmpty(cfg.variants[item.id]))
+                    {
+                        CopyRelative(setupDir, ConfigService.TempDir, cfg.variants[item.id]);
+                    }
+                    done++;
                 }
-                if (cfg.variants != null && cfg.variants.ContainsKey(item.id) && !string.IsNullOrEmpty(cfg.variants[item.id]))
+
+                onProgress(L.T("copy.step_verify"), 0.92);
+
+                if (!File.Exists(dstExe) || !File.Exists(Path.Combine(ConfigService.TempDir, "SetupConfig.json")))
+                    throw new Exception(L.T("copy.missing_temp"));
+
+                foreach (var item in chosenItems)
                 {
-                    CopyRelative(setupDir, ConfigService.TempDir, cfg.variants[item.id]);
+                    if (item.group == "app")
+                        ConfigService.VerifyItemFiles(item, cfg, ConfigService.TempDir);
                 }
-                done++;
+
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = dstExe,
+                    Arguments = "--localrun",
+                    WorkingDirectory = @"C:\",
+                    UseShellExecute = true,
+                    WindowStyle = ProcessWindowStyle.Normal
+                });
             }
-
-            onProgress("Đang kiểm tra tính toàn vẹn tệp...", 0.92);
-
-            if (!File.Exists(dstExe) || !File.Exists(Path.Combine(ConfigService.TempDir, "SetupConfig.json")))
-                throw new Exception("Thiếu tệp hệ thống sau khi sao chép sang C:\\SetupTemp.");
-
-            foreach (var item in chosenItems)
+            catch
             {
-                if (item.group == "app")
-                    ConfigService.VerifyItemFiles(item, cfg, ConfigService.TempDir);
+                try { if (Directory.Exists(ConfigService.TempDir)) Directory.Delete(ConfigService.TempDir, true); } catch { }
+                try { if (File.Exists(ConfigService.ConfigPath)) File.Delete(ConfigService.ConfigPath); } catch { }
+                throw;
             }
-
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = dstExe,
-                Arguments = "--localrun",
-                WorkingDirectory = ConfigService.TempDir,
-                UseShellExecute = true,
-                WindowStyle = ProcessWindowStyle.Normal
-            });
         }
     }
 }

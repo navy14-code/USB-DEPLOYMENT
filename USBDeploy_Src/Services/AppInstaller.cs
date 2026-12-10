@@ -84,12 +84,13 @@ namespace USBDeploy.Services
             Action<string, string, string> setRowUi,
             Action<string, string, string, string, string> setResult)
         {
-            WriteLog("Đang xử lý: " + item.name + "...", "INFO");
-            setRowUi(item.id, "Đang cài...", "Đang thực thi...");
+            string dispName = item.GetDisplayName(L.IsEn);
+            WriteLog(L.F("inst.log_proc", dispName), "INFO");
+            setRowUi(item.id, "INSTALLING", L.T("inst.running"));
 
             if (item.group == "app" && AnyPathExists(item.checkPaths))
             {
-                setResult(item.id, item.name, "SKIPPED", "Đã có sẵn trên máy (Bỏ qua)", "");
+                setResult(item.id, dispName, "SKIPPED", L.T("inst.skipped"), "");
                 return;
             }
 
@@ -102,7 +103,7 @@ namespace USBDeploy.Services
                         string rel = (cfg.variants != null && cfg.variants.ContainsKey(item.id) && !string.IsNullOrEmpty(cfg.variants[item.id]))
                             ? cfg.variants[item.id] : item.installer;
                         string exe = ConfigService.FindFileInDir(workDir, rel);
-                        if (exe == null) { setResult(item.id, item.name, "ERROR", "Không tìm thấy tệp cài đặt", Path.Combine(workDir, rel)); return; }
+                        if (exe == null) { setResult(item.id, dispName, "ERROR", L.T("inst.no_exe"), Path.Combine(workDir, rel)); return; }
 
                         int code = RunProcessWait(exe, item.args);
                         bool postOk = true;
@@ -126,10 +127,10 @@ namespace USBDeploy.Services
                         }
                         bool okExit = (code == 0 || code == 3010 || code == 1641);
                         bool pathOk = item.checkPaths == null || AnyPathExists(item.checkPaths);
-                        if (!okExit) setResult(item.id, item.name, "FAILED", "Cài đặt thất bại (Mã lỗi " + code + ")", exe);
-                        else if (!pathOk) setResult(item.id, item.name, "FAILED", "Không tìm thấy phần mềm sau khi cài", exe);
-                        else if (!postOk) setResult(item.id, item.name, "FAILED", "Không chép được tệp bản quyền (rarreg.key)", exe);
-                        else setResult(item.id, item.name, "SUCCESS", "Cài đặt thành công", "");
+                        if (!okExit) setResult(item.id, dispName, "FAILED", L.F("inst.fail_code", code), exe);
+                        else if (!pathOk) setResult(item.id, dispName, "FAILED", L.T("inst.not_found_after"), exe);
+                        else if (!postOk) setResult(item.id, dispName, "FAILED", L.T("inst.postcopy_fail"), exe);
+                        else setResult(item.id, dispName, "SUCCESS", L.T("inst.ok"), "");
                         break;
                     }
 
@@ -140,16 +141,16 @@ namespace USBDeploy.Services
                         string exe = off;
                         if (exe == null)
                         {
-                            if (on == null) { setResult(item.id, item.name, "ERROR", "Không tìm thấy bộ cài Chrome", ""); return; }
-                            WriteLog("Đang kiểm tra kết nối Internet (tối đa 30 giây)...", "INFO");
-                            setRowUi(item.id, "Đang cài...", "Đang kiểm tra kết nối Internet...");
+                            if (on == null) { setResult(item.id, dispName, "ERROR", L.T("inst.chr_no_exe"), ""); return; }
+                            WriteLog(L.T("inst.chr_net_log"), "INFO");
+                            setRowUi(item.id, "INSTALLING", L.T("inst.chr_net_ui"));
                             bool netOk = false;
                             for (int i = 0; i < 10; i++)
                             {
                                 if (HasInternet()) { netOk = true; break; }
                                 Thread.Sleep(3000);
                             }
-                            if (!netOk) { setResult(item.id, item.name, "ERROR", "Không có kết nối Internet (đã thử 30 giây)", on); return; }
+                            if (!netOk) { setResult(item.id, dispName, "ERROR", L.T("inst.chr_no_net"), on); return; }
                             exe = on;
                         }
 
@@ -157,7 +158,7 @@ namespace USBDeploy.Services
                         bool pathOk = false;
                         for (int attempt = 1; attempt <= 2; attempt++)
                         {
-                            setRowUi(item.id, "Đang cài...", attempt == 1 ? "Đang tải & cài đặt Chrome..." : "Đang thử tải lại lần 2...");
+                            setRowUi(item.id, "INSTALLING", attempt == 1 ? L.T("inst.chr_dl_1") : L.T("inst.chr_dl_2"));
                             code = RunProcessWait(exe, item.args);
                             pathOk = AnyPathExists(item.checkPaths);
                             if (!pathOk)
@@ -171,23 +172,23 @@ namespace USBDeploy.Services
                             if ((code == 0 || code == 3010 || code == 1641) && pathOk) break;
                             if (attempt == 1 && off == null)
                             {
-                                WriteLog("Cài Chrome chưa thành công, thử tải lại lần 2...", "WARN");
+                                WriteLog(L.T("inst.chr_retry_log"), "WARN");
                                 Thread.Sleep(3000);
                             }
                         }
                         if (code != 0 && code != 3010 && code != 1641)
-                            setResult(item.id, item.name, "FAILED", "Cài Chrome thất bại (Mã lỗi " + code + ")", exe);
+                            setResult(item.id, dispName, "FAILED", L.F("inst.chr_fail_code", code), exe);
                         else if (!pathOk)
-                            setResult(item.id, item.name, "FAILED", "Không tìm thấy Chrome sau khi cài", exe);
+                            setResult(item.id, dispName, "FAILED", L.T("inst.chr_not_found"), exe);
                         else
-                            setResult(item.id, item.name, "SUCCESS", "Cài đặt thành công", "");
+                            setResult(item.id, dispName, "SUCCESS", L.T("inst.ok"), "");
                         break;
                     }
 
                     case "unikey":
                     {
                         string uni = ConfigService.FindFileInDir(workDir, item.installer);
-                        if (uni == null) { setResult(item.id, item.name, "ERROR", "Không tìm thấy UniKeyNT.exe", ""); return; }
+                        if (uni == null) { setResult(item.id, dispName, "ERROR", L.T("inst.uni_no_exe"), ""); return; }
                         string srcDir = Path.GetDirectoryName(uni);
                         string dstDir = string.IsNullOrEmpty(item.targetDir) ? @"C:\Unikey" : item.targetDir;
                         Directory.CreateDirectory(dstDir);
@@ -198,7 +199,7 @@ namespace USBDeploy.Services
                             File.Copy(f, Path.Combine(dstDir, fn), true);
                         }
                         string dstExe = Path.Combine(dstDir, "UniKeyNT.exe");
-                        if (!File.Exists(dstExe)) { setResult(item.id, item.name, "FAILED", "Không chép được UniKey vào " + dstDir, uni); return; }
+                        if (!File.Exists(dstExe)) { setResult(item.id, dispName, "FAILED", L.F("inst.uni_copy_fail", dstDir), uni); return; }
 
                         try
                         {
@@ -222,9 +223,9 @@ namespace USBDeploy.Services
                             Process.Start(new ProcessStartInfo { FileName = dstExe, WorkingDirectory = dstDir });
 
                         if (File.Exists(lnkPath))
-                            setResult(item.id, item.name, "SUCCESS", "Đã tạo lối tắt Desktop & khởi động cùng Windows", "");
+                            setResult(item.id, dispName, "SUCCESS", L.T("inst.uni_ok"), "");
                         else
-                            setResult(item.id, item.name, "FAILED", "Không tạo được lối tắt UniKey ngoài Desktop", dstExe);
+                            setResult(item.id, dispName, "FAILED", L.T("inst.uni_lnk_fail"), dstExe);
                         break;
                     }
 
@@ -250,16 +251,16 @@ namespace USBDeploy.Services
                             Process.Start("explorer.exe");
                         }
                         if (p1 == 0 && p2 == 0)
-                            setResult(item.id, item.name, "SUCCESS", "Đã tắt Sleep AC & bật biểu tượng This PC", "");
+                            setResult(item.id, dispName, "SUCCESS", L.T("inst.twk_ok"), "");
                         else
-                            setResult(item.id, item.name, "FAILED", "Chưa áp dụng đầy đủ thiết lập hệ thống", "");
+                            setResult(item.id, dispName, "FAILED", L.T("inst.twk_fail"), "");
                         break;
                     }
 
                     case "purge_office_oem":
                     {
-                        WriteLog("Đang gỡ bỏ Office cài sẵn...", "INFO");
-                        setRowUi(item.id, "Đang cài...", "Đang gỡ bỏ Office cài sẵn...");
+                        WriteLog(L.T("inst.oem_ing"), "INFO");
+                        setRowUi(item.id, "INSTALLING", L.T("inst.oem_ing"));
                         ConfigService.RunCommandCapture("net.exe", "stop ClickToRunSvc /y");
                         ConfigService.RunCommandCapture("sc.exe", "config ClickToRunSvc start= disabled");
                         foreach (var pn in new[] { "WINWORD.EXE", "EXCEL.EXE", "POWERPNT.EXE", "OUTLOOK.EXE", "ONENOTE.EXE", "MSPUB.EXE", "MSACCESS.EXE", "OfficeClickToRun.exe", "OfficeC2RClient.exe", "AppVShNotify.exe" })
@@ -298,28 +299,28 @@ namespace USBDeploy.Services
                         }
 
                         if (locked.Count > 0)
-                            setResult(item.id, item.name, "FAILED", "Còn sót tệp Office: " + string.Join("; ", locked), "");
+                            setResult(item.id, dispName, "FAILED", L.F("inst.oem_left", string.Join("; ", locked)), "");
                         else
-                            setResult(item.id, item.name, "SUCCESS", "Đã gỡ sạch Office cài sẵn", "");
+                            setResult(item.id, dispName, "SUCCESS", L.T("inst.oem_ok"), "");
                         break;
                     }
 
                     case "office":
                     {
                         string setupExe = ConfigService.FindFileInDir(workDir, item.installer);
-                        if (setupExe == null) { setResult(item.id, item.name, "ERROR", "Không tìm thấy tệp Office setup.exe", Path.Combine(workDir, item.installer)); return; }
+                        if (setupExe == null) { setResult(item.id, dispName, "ERROR", L.T("inst.off_no_exe"), Path.Combine(workDir, item.installer)); return; }
                         string msp = string.IsNullOrEmpty(item.msp) ? null : ConfigService.FindFileInDir(workDir, item.msp);
                         string args = msp != null ? "/adminfile \"" + msp + "\"" : "";
                         string manual = msp != null ? "\"" + setupExe + "\" " + args : "\"" + setupExe + "\"";
 
-                        WriteLog("Đang cài đặt Office 2016 Pro (không giới hạn thời gian)...", "INFO");
-                        setRowUi(item.id, "Đang cài...", "Đang cài Office 2016 (có thể mất vài phút)...");
+                        WriteLog(L.T("inst.off_log"), "INFO");
+                        setRowUi(item.id, "INSTALLING", L.T("inst.off_ui"));
                         int code = RunProcessWait(setupExe, args);
                         bool okExit = (code == 0 || code == 3010 || code == 1641);
                         bool pathOk = item.checkPaths == null || AnyPathExists(item.checkPaths);
-                        if (!okExit) setResult(item.id, item.name, "FAILED", "Cài Office thất bại (Mã lỗi " + code + ")", manual);
-                        else if (!pathOk) setResult(item.id, item.name, "FAILED", "Không tìm thấy Word sau khi cài", manual);
-                        else setResult(item.id, item.name, "SUCCESS", "Cài đặt Office 2016 thành công", "");
+                        if (!okExit) setResult(item.id, dispName, "FAILED", L.F("inst.off_fail_code", code), manual);
+                        else if (!pathOk) setResult(item.id, dispName, "FAILED", L.T("inst.off_no_word"), manual);
+                        else setResult(item.id, dispName, "SUCCESS", L.T("inst.off_ok"), "");
                         break;
                     }
 
@@ -328,13 +329,13 @@ namespace USBDeploy.Services
                         string rel = (cfg.variants != null && cfg.variants.ContainsKey(item.id) && !string.IsNullOrEmpty(cfg.variants[item.id]))
                             ? cfg.variants[item.id] : item.installer;
                         string msi = ConfigService.FindFileInDir(workDir, rel);
-                        if (msi == null) { setResult(item.id, item.name, "ERROR", "Không tìm thấy tệp MSI", Path.Combine(workDir, rel)); return; }
+                        if (msi == null) { setResult(item.id, dispName, "ERROR", L.T("inst.msi_no_exe"), Path.Combine(workDir, rel)); return; }
                         string args = "/i \"" + msi + "\" " + (string.IsNullOrEmpty(item.args) ? "/qn /norestart" : item.args);
                         int code = RunProcessWait("msiexec.exe", args);
                         if (code == 0 || code == 3010 || code == 1641)
-                            setResult(item.id, item.name, "SUCCESS", "Cài đặt gói MSI thành công", "");
+                            setResult(item.id, dispName, "SUCCESS", L.T("inst.msi_ok"), "");
                         else
-                            setResult(item.id, item.name, "FAILED", "Cài đặt MSI thất bại (Mã lỗi " + code + ")", msi);
+                            setResult(item.id, dispName, "FAILED", L.F("inst.msi_fail_code", code), msi);
                         break;
                     }
 
@@ -349,12 +350,12 @@ namespace USBDeploy.Services
                             if (mv != null && mv.args != null) exeArgs = mv.args;
                         }
                         string exe = ConfigService.FindFileInDir(workDir, rel);
-                        if (exe == null) { setResult(item.id, item.name, "ERROR", "Không tìm thấy tệp cài đặt", Path.Combine(workDir, rel)); return; }
+                        if (exe == null) { setResult(item.id, dispName, "ERROR", L.T("inst.no_exe"), Path.Combine(workDir, rel)); return; }
                         int code = RunProcessWait(exe, exeArgs);
                         if (code == 0 || code == 3010 || code == 1641)
-                            setResult(item.id, item.name, "SUCCESS", "Cài đặt thành công", "");
+                            setResult(item.id, dispName, "SUCCESS", L.T("inst.ok"), "");
                         else
-                            setResult(item.id, item.name, "FAILED", "Cài đặt thất bại (Mã lỗi " + code + ")", exe);
+                            setResult(item.id, dispName, "FAILED", L.F("inst.fail_code", code), exe);
                         break;
                     }
 
@@ -365,7 +366,7 @@ namespace USBDeploy.Services
             }
             catch (Exception ex)
             {
-                setResult(item.id, item.name, "ERROR", "Lỗi ngoại lệ: " + ex.Message, "");
+                setResult(item.id, dispName, "ERROR", L.F("inst.exception", ex.Message), "");
             }
         }
 
@@ -374,18 +375,18 @@ namespace USBDeploy.Services
             var report = new List<string>
             {
                 "============================================================",
-                "BÁO CÁO KẾT QUẢ TRIỂN KHAI - " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+                L.F("rpt.title", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")),
                 "============================================================"
             };
             foreach (var r in allRes)
             {
                 report.Add(string.Format("[{0,-7}] {1} - {2}", r.Status, r.Name, r.Detail));
                 if ((r.Status == "FAILED" || r.Status == "ERROR") && !string.IsNullOrEmpty(r.ManualInstaller))
-                    report.Add("          -> Tự cài lại: " + r.ManualInstaller);
+                    report.Add(L.F("rpt.manual", r.ManualInstaller));
             }
             report.Add("------------------------------------------------------------");
-            report.Add(string.Format("Tổng kết: {0} thành công | {1} đã có sẵn | {2} thất bại | {3} lỗi", succ, skip, fail, err));
-            report.Add("Nhật ký chi tiết: " + ConfigService.LogPath);
+            report.Add(L.F("rpt.summary", succ, skip, fail, err));
+            report.Add(L.F("rpt.log", ConfigService.LogPath));
             report.Add("============================================================");
             File.WriteAllLines(ConfigService.ReportPath, report, new UTF8Encoding(true));
         }
