@@ -48,7 +48,7 @@ namespace USBDeploy.Services
                 string raw = File.ReadAllText(path, Encoding.UTF8);
                 if (string.IsNullOrWhiteSpace(raw)) return null;
                 var cfg = Json.Deserialize<SetupConfig>(raw);
-                if (cfg != null && cfg.selected != null && cfg.selected.Count > 0) return cfg;
+                if (cfg != null && ((cfg.selected != null && cfg.selected.Count > 0) || cfg.runPrinterAfter)) return cfg;
             }
             catch { }
             return null;
@@ -118,7 +118,7 @@ namespace USBDeploy.Services
             {
                 if (FindFileInDir(rootDir, item.offlineInstaller) == null &&
                     FindFileInDir(rootDir, item.onlineInstaller) == null)
-                    throw new Exception("Thiếu bộ cài Chrome trong " + rootDir);
+                    throw new Exception(L.F("ver.missing_chrome", rootDir));
                 return;
             }
             else if (item.type == "office")
@@ -133,18 +133,18 @@ namespace USBDeploy.Services
             else if (item.type == "fonts")
             {
                 string fDir = Path.Combine(rootDir, item.sourceDir);
-                if (!Directory.Exists(fDir)) throw new Exception("Thiếu thư mục font: " + fDir);
+                if (!Directory.Exists(fDir)) throw new Exception(L.F("ver.missing_fonts_dir", fDir));
                 var fontExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".ttf", ".otf", ".ttc", ".fon" };
                 bool hasAny = Directory.EnumerateFiles(fDir, "*.*", SearchOption.AllDirectories)
                     .Any(f => fontExts.Contains(Path.GetExtension(f)));
-                if (!hasAny) throw new Exception("Không có tệp font nào trong: " + fDir);
+                if (!hasAny) throw new Exception(L.F("ver.no_fonts", fDir));
                 return;
             }
 
             foreach (string c in checks)
             {
                 if (FindFileInDir(rootDir, c) == null)
-                    throw new Exception("Thiếu tệp '" + c + "' cho mục '" + item.name + "' trong " + rootDir);
+                    throw new Exception(L.F("ver.missing_file", c, item.GetDisplayName(L.IsEn), rootDir));
             }
         }
 

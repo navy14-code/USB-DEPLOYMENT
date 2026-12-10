@@ -19,7 +19,9 @@ namespace USBDeploy.Models
     {
         public string id { get; set; }
         public string name { get; set; }
+        public string name_en { get; set; }
         public string desc { get; set; }
+        public string desc_en { get; set; }
         public string group { get; set; }
         public string phase { get; set; }
         public bool defaultChecked { get; set; }
@@ -36,11 +38,28 @@ namespace USBDeploy.Models
         public List<PostCopyDef> postCopy { get; set; }
         public List<string> checkPaths { get; set; }
         public bool isDynamic { get; set; }
+
+        public string GetDisplayName(bool isEn)
+        {
+            return (isEn && !string.IsNullOrEmpty(name_en)) ? name_en : name;
+        }
+
+        public string GetDisplayDesc(bool isEn)
+        {
+            return (isEn && !string.IsNullOrEmpty(desc_en)) ? desc_en : desc;
+        }
     }
 
     public class PresetDef
     {
         public string label { get; set; }
+        public string label_en { get; set; }
+
+        public string GetLabel(bool isEn, string fallback)
+        {
+            if (isEn && !string.IsNullOrEmpty(label_en)) return label_en;
+            return !string.IsNullOrEmpty(label) ? label : fallback;
+        }
     }
 
     public class Manifest
@@ -52,6 +71,8 @@ namespace USBDeploy.Models
     public class SetupConfig
     {
         public string createdAt { get; set; }
+        public string lang { get; set; }
+        public bool runPrinterAfter { get; set; }
         public List<string> selected { get; set; }
         public Dictionary<string, string> variants { get; set; }
         public List<AppItem> customItems { get; set; }

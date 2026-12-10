@@ -4,6 +4,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Globalization;
 using System.Text;
+using System.Windows.Forms;
 using USBDeploy.Models;
 using USBDeploy.Services;
 
@@ -101,6 +102,7 @@ namespace USBDeploy.UI
                 if (item.type == "fonts") return MakeBadgeIcon("Aa", Color.FromArgb(79, 70, 229));
                 if (item.type == "msi") return MakeBadgeIcon("MSI", Color.FromArgb(13, 148, 136));
                 if (item.id == "RUN_SYSPREP") return MakeBadgeIcon("OS", Color.FromArgb(37, 99, 235));
+                if (item.id == "RUN_PRINTER") return MakePrinterBadgeIcon(Color.FromArgb(37, 99, 235), 24);
                 if (item.id == "PURGE_OFFICE_OEM") return MakeBadgeIcon("!", Color.FromArgb(217, 119, 6));
                 if (item.id == "SYSTEM_TWEAKS") return MakeBadgeIcon("PC", Color.FromArgb(71, 85, 105));
             }
@@ -119,6 +121,147 @@ namespace USBDeploy.UI
                     sb.Append(ch);
             }
             return sb.ToString().Normalize(NormalizationForm.FormC).ToLowerInvariant();
+        }
+
+        private static void DrawPrinterVector(Graphics g, float ox, float oy, float s, Color strokeColor, Color fillColor, Color paperFill)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float u = s / 16f;
+
+            // Top paper tray sheet
+            using (var pen = new Pen(strokeColor, Math.Max(1.1f, 1.3f * u)))
+            using (var brPaper = new SolidBrush(paperFill))
+            using (var brBody = new SolidBrush(fillColor))
+            {
+                var topPaper = new RectangleF(ox + 4f * u, oy + 1.5f * u, 8f * u, 4f * u);
+                g.FillRectangle(brPaper, topPaper);
+                g.DrawRectangle(pen, topPaper.X, topPaper.Y, topPaper.Width, topPaper.Height);
+
+                // Main printer chassis
+                var bodyRect = new RectangleF(ox + 1.5f * u, oy + 5.2f * u, 13f * u, 6.3f * u);
+                g.FillRectangle(brBody, bodyRect);
+                g.DrawRectangle(pen, bodyRect.X, bodyRect.Y, bodyRect.Width, bodyRect.Height);
+
+                // Status indicator dot on upper-right body
+                using (var brDot = new SolidBrush(paperFill == strokeColor ? Color.White : strokeColor))
+                    g.FillEllipse(brDot, ox + 11.8f * u, oy + 6.8f * u, 1.8f * u, 1.8f * u);
+
+                // Bottom output sheet
+                var outPaper = new RectangleF(ox + 4f * u, oy + 9.5f * u, 8f * u, 5f * u);
+                g.FillRectangle(brPaper, outPaper);
+                g.DrawRectangle(pen, outPaper.X, outPaper.Y, outPaper.Width, outPaper.Height);
+
+                // Two text lines on printed output
+                using (var thinPen = new Pen(strokeColor, Math.Max(1f, 1f * u)))
+                {
+                    g.DrawLine(thinPen, ox + 5.5f * u, oy + 11.3f * u, ox + 10.5f * u, oy + 11.3f * u);
+                    g.DrawLine(thinPen, ox + 5.5f * u, oy + 13.0f * u, ox + 9.2f * u, oy + 13.0f * u);
+                }
+            }
+        }
+
+        public static Image MakePrinterGlyph(Color iconColor, int size = 16)
+        {
+            var bmp = new Bitmap(size, size);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                DrawPrinterVector(g, 0f, 0f, size, iconColor, Color.FromArgb(219, 234, 254), Color.White);
+            }
+            return bmp;
+        }
+
+        public static Image MakePrinterBadgeIcon(Color bgColor, int size = 36)
+        {
+            var bmp = new Bitmap(size, size);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var br = new SolidBrush(bgColor))
+                    g.FillEllipse(br, 1, 1, size - 2, size - 2);
+
+                float pad = size * 0.21f;
+                DrawPrinterVector(g, pad, pad, size - pad * 2f, bgColor, Color.White, Color.White);
+            }
+            return bmp;
+        }
+
+        public static Panel CreateLangSwitcher(Point location, Action onChanged, out Action syncUi)
+        {
+            var wrap = new Panel
+            {
+                Location = location,
+                Size = new Size(70, 30),
+                BackColor = Color.FromArgb(203, 213, 225)
+            };
+
+            var btnVi = new Button
+            {
+                Text = "VI",
+                Location = new Point(1, 1),
+                Size = new Size(34, 28),
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+                TabStop = false
+            };
+            btnVi.FlatAppearance.BorderSize = 0;
+
+            var btnEn = new Button
+            {
+                Text = "EN",
+                Location = new Point(35, 1),
+                Size = new Size(34, 28),
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+                TabStop = false
+            };
+            btnEn.FlatAppearance.BorderSize = 0;
+
+            Action updateVisual = () =>
+            {
+                bool isEn = L.IsEn;
+                btnVi.BackColor = !isEn ? Color.FromArgb(37, 99, 235) : Color.FromArgb(248, 250, 252);
+                btnVi.ForeColor = !isEn ? Color.White : Color.FromArgb(71, 85, 105);
+                btnVi.Font = new Font("Segoe UI", 8.5f, !isEn ? FontStyle.Bold : FontStyle.Regular);
+                btnVi.FlatAppearance.MouseOverBackColor = !isEn ? Color.FromArgb(29, 78, 216) : Color.FromArgb(226, 232, 240);
+
+                btnEn.BackColor = isEn ? Color.FromArgb(37, 99, 235) : Color.FromArgb(248, 250, 252);
+                btnEn.ForeColor = isEn ? Color.White : Color.FromArgb(71, 85, 105);
+                btnEn.Font = new Font("Segoe UI", 8.5f, isEn ? FontStyle.Bold : FontStyle.Regular);
+                btnEn.FlatAppearance.MouseOverBackColor = isEn ? Color.FromArgb(29, 78, 216) : Color.FromArgb(226, 232, 240);
+            };
+
+            btnVi.Click += (s, e) =>
+            {
+                if (!L.IsEn) return;
+                L.SetLanguage("vi", true);
+                updateVisual();
+                if (onChanged != null) onChanged();
+            };
+
+            btnEn.Click += (s, e) =>
+            {
+                if (L.IsEn) return;
+                L.SetLanguage("en", true);
+                updateVisual();
+                if (onChanged != null) onChanged();
+            };
+
+            wrap.Controls.Add(btnVi);
+            wrap.Controls.Add(btnEn);
+            updateVisual();
+            syncUi = updateVisual;
+            return wrap;
+        }
+
+        public static void DisableMnemonics(Control root)
+        {
+            if (root == null) return;
+            var lbl = root as Label;
+            if (lbl != null) lbl.UseMnemonic = false;
+            var btn = root as ButtonBase;
+            if (btn != null) btn.UseMnemonic = false;
+            foreach (Control child in root.Controls)
+                DisableMnemonics(child);
         }
     }
 }

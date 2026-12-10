@@ -33,11 +33,11 @@ namespace USBDeploy.Services
             return prefix + "_" + clean;
         }
 
-        private static void DetectExeInfo(string exePath, out string displayName, out string silentArgs, out string kindLabel)
+        private static void DetectExeInfo(string exePath, out string displayName, out string silentArgs, out string kindKey)
         {
             displayName = Path.GetFileNameWithoutExtension(exePath);
             silentArgs = "";
-            kindLabel = "Có thể cần thao tác tay";
+            kindKey = "scan.manual";
 
             try
             {
@@ -47,14 +47,14 @@ namespace USBDeploy.Services
                 if (meta.IndexOf("Inno Setup", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
                     silentArgs = "/VERYSILENT /NORESTART";
-                    kindLabel = "Inno Setup (Cài tự động)";
+                    kindKey = "scan.inno";
                     return;
                 }
                 if (meta.IndexOf("Nullsoft", StringComparison.OrdinalIgnoreCase) >= 0 ||
                     meta.IndexOf("NSIS", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
                     silentArgs = "/S";
-                    kindLabel = "NSIS (Cài tự động)";
+                    kindKey = "scan.nsis";
                     return;
                 }
             }
@@ -82,13 +82,13 @@ namespace USBDeploy.Services
                         scan.IndexOf("jrsoftware.org", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
                         silentArgs = "/VERYSILENT /NORESTART";
-                        kindLabel = "Inno Setup (Cài tự động)";
+                        kindKey = "scan.inno";
                     }
                     else if (scan.IndexOf("Nullsoft.NSIS", StringComparison.OrdinalIgnoreCase) >= 0 ||
                              scan.IndexOf("Nullsoft Install System", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
                         silentArgs = "/S";
-                        kindLabel = "NSIS (Cài tự động)";
+                        kindKey = "scan.nsis";
                     }
                 }
             }
@@ -160,7 +160,6 @@ namespace USBDeploy.Services
                     {
                         id = id,
                         name = dirName,
-                        desc = string.Format("Tự phát hiện • {0} font chữ (.ttf/.otf)", fontCount),
                         group = "app",
                         phase = "main",
                         defaultChecked = false,
@@ -186,7 +185,6 @@ namespace USBDeploy.Services
                         {
                             id = id,
                             name = Path.GetFileNameWithoutExtension(fn),
-                            desc = "Tự phát hiện • Gói MSI (Cài tự động)",
                             group = "app",
                             phase = "main",
                             defaultChecked = false,
@@ -203,7 +201,6 @@ namespace USBDeploy.Services
                         {
                             id = id,
                             name = dirName,
-                            desc = string.Format("Tự phát hiện • {0} phiên bản MSI", subMsis.Count),
                             group = "app",
                             phase = "main",
                             defaultChecked = false,
@@ -231,13 +228,12 @@ namespace USBDeploy.Services
                     if (subExes.Count == 1)
                     {
                         string fn = Path.GetFileName(subExes[0]);
-                        string dName, sArgs, kLbl;
-                        DetectExeInfo(subExes[0], out dName, out sArgs, out kLbl);
+                        string dName, sArgs, kindKey;
+                        DetectExeInfo(subExes[0], out dName, out sArgs, out kindKey);
                         discovered.Add(new AppItem
                         {
                             id = id,
                             name = dName,
-                            desc = "Tự phát hiện • " + kLbl,
                             group = "app",
                             phase = "main",
                             defaultChecked = false,
@@ -253,8 +249,8 @@ namespace USBDeploy.Services
                         var vList = new List<VariantDef>();
                         foreach (string exe in subExes)
                         {
-                            string dName, sArgs, kLbl;
-                            DetectExeInfo(exe, out dName, out sArgs, out kLbl);
+                            string dName, sArgs, kindKey;
+                            DetectExeInfo(exe, out dName, out sArgs, out kindKey);
                             vList.Add(new VariantDef
                             {
                                 label = Path.GetFileNameWithoutExtension(exe),
@@ -266,7 +262,6 @@ namespace USBDeploy.Services
                         {
                             id = id,
                             name = dirName,
-                            desc = string.Format("Tự phát hiện • {0} phiên bản", subExes.Count),
                             group = "app",
                             phase = "main",
                             defaultChecked = false,
@@ -295,7 +290,6 @@ namespace USBDeploy.Services
                     {
                         id = id,
                         name = Path.GetFileNameWithoutExtension(fn),
-                        desc = "Tự phát hiện • Gói MSI (Cài tự động)",
                         group = "app",
                         phase = "main",
                         defaultChecked = false,
@@ -308,8 +302,8 @@ namespace USBDeploy.Services
                 }
                 else if (ext == ".exe")
                 {
-                    string dName, sArgs, kLbl;
-                    DetectExeInfo(filePath, out dName, out sArgs, out kLbl);
+                    string dName, sArgs, kindKey;
+                    DetectExeInfo(filePath, out dName, out sArgs, out kindKey);
                     string id = GetSafeId("AUTO_EXE", Path.GetFileNameWithoutExtension(fn));
                     while (usedIds.Contains(id)) id += "_1";
                     usedIds.Add(id);
@@ -318,7 +312,6 @@ namespace USBDeploy.Services
                     {
                         id = id,
                         name = dName,
-                        desc = "Tự phát hiện • " + kLbl,
                         group = "app",
                         phase = "main",
                         defaultChecked = false,
@@ -347,7 +340,8 @@ namespace USBDeploy.Services
 
                 return new AppItem
                 {
-                    id = item.id, name = item.name, desc = item.desc, group = item.group, phase = item.phase,
+                    id = item.id, name = item.name, name_en = item.name_en, desc = item.desc, desc_en = item.desc_en,
+                    group = item.group, phase = item.phase,
                     defaultChecked = item.defaultChecked, copy = item.copy, variants = availVars,
                     type = item.type, installer = item.installer, offlineInstaller = item.offlineInstaller,
                     onlineInstaller = item.onlineInstaller, msp = item.msp, args = item.args,
@@ -391,11 +385,19 @@ namespace USBDeploy.Services
                 {
                     id = "RUN_SYSPREP",
                     name = "Bypass Windows (OOBE)",
-                    desc = "Bỏ qua OOBE ban đầu & tự cài sau khởi động lại",
+                    name_en = "Bypass Windows (OOBE)",
                     group = "system",
                     defaultChecked = false
                 });
             }
+            list.Add(new AppItem
+            {
+                id = "RUN_PRINTER",
+                name = L.T("prt.opt_name", false),
+                name_en = L.T("prt.opt_name", true),
+                group = "system",
+                defaultChecked = false
+            });
             return list;
         }
     }

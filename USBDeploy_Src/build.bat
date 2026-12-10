@@ -21,19 +21,24 @@ echo [BUILD] Dang bien dich usb.exe...
     "/reference:System.Windows.Forms.dll" ^
     "/reference:System.Drawing.dll" ^
     "/reference:System.Web.Extensions.dll" ^
+    "/reference:System.Management.dll" ^
+    "/reference:System.IO.Compression.FileSystem.dll" ^
     "%SRC%\Program.cs" ^
     "%SRC%\Models\AppModels.cs" ^
     "%SRC%\Services\NativeMethods.cs" ^
+    "%SRC%\Services\Localization.cs" ^
     "%SRC%\Services\ConfigService.cs" ^
     "%SRC%\Services\UsbScanner.cs" ^
     "%SRC%\Services\CopyService.cs" ^
     "%SRC%\Services\SysprepService.cs" ^
     "%SRC%\Services\FontInstaller.cs" ^
     "%SRC%\Services\AppInstaller.cs" ^
+    "%SRC%\Services\PrinterService.cs" ^
     "%SRC%\UI\UiHelpers.cs" ^
     "%SRC%\UI\SelectionForm.cs" ^
     "%SRC%\UI\ProgressForm.cs" ^
-    "%SRC%\UI\DeployResultForm.cs"
+    "%SRC%\UI\DeployResultForm.cs" ^
+    "%SRC%\UI\PrinterForm.cs"
 
 if %errorlevel% neq 0 (
     echo [ERROR] Bien dich that bai!

@@ -19,15 +19,15 @@ namespace USBDeploy.Services
             }
             ConfigService.SaveConfig(cfg, ConfigService.BackupConfigPath);
 
-            onStep("Đang nạp cấu hình tự động bỏ qua Windows OOBE...");
+            onStep(L.T("sys.step_oobe"));
             string unattendXml = ConfigService.ReadEmbeddedText("unattend.xml");
             if (string.IsNullOrEmpty(unattendXml))
-                throw new Exception("Không tìm thấy tệp unattend.xml trong gói thực thi.");
+                throw new Exception(L.T("sys.no_unattend"));
 
             string sysprepUnattend = @"C:\Windows\System32\Sysprep\unattend.xml";
             File.WriteAllText(sysprepUnattend, unattendXml, new UTF8Encoding(false));
             if (!File.Exists(sysprepUnattend))
-                throw new Exception("Không thể ghi tệp cấu hình Sysprep. Vui lòng kiểm tra quyền Administrator.");
+                throw new Exception(L.T("sys.write_fail"));
 
             using (var k1 = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\OOBE"))
             {
@@ -38,7 +38,7 @@ namespace USBDeploy.Services
                 if (k2 != null) k2.SetValue("DisablePrivacyExperience", 1, RegistryValueKind.DWord);
             }
 
-            onStep("Đang tạm tắt kết nối mạng & khởi chạy Sysprep...");
+            onStep(L.T("sys.step_reboot"));
             ConfigService.RunCommandCapture("powershell.exe",
                 "-NoProfile -ExecutionPolicy Bypass -Command \"Get-NetAdapter | Disable-NetAdapter -Confirm:$false\"");
 
